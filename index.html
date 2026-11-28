@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://thumb.wikimedia.org">
 <link rel="preconnect" href="https://upload.wikimedia.org">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Noé Palego","url":"https://noepalego.github.io/","image":"https://noepalego.github.io/assets/noe.jpg","jobTitle":"Computer engineering student","affiliation":{"@type":"CollegeOrUniversity","name":"Polytechnique Montréal"},"address":{"@type":"PostalAddress","addressLocality":"Montréal","addressRegion":"QC","addressCountry":"CA"},"sameAs":["https://github.com/noepalego","https://www.linkedin.com/in/noepaleg"],"knowsLanguage":["fr","en","es"],"knowsAbout":["Cybersecurity","Penetration testing","Microsoft Azure","Applied cryptography","Artificial intelligence","Python"]}</script>
-<script>(function(){var d=document.documentElement;d.classList.remove('no-js');d.classList.add('js','locked');try{if(matchMedia('(prefers-reduced-motion: reduce)').matches){d.classList.add('reduced');d.classList.remove('locked')}}catch(e){}if('scrollRestoration' in history)history.scrollRestoration='manual';})();</script>
+<script>(function(){var d=document.documentElement;d.classList.remove('no-js');d.classList.add('js','locked');try{if(matchMedia('(pointer: coarse)').matches)d.classList.add('tap');if(matchMedia('(prefers-reduced-motion: reduce)').matches){d.classList.add('reduced');d.classList.remove('locked')}}catch(e){}if('scrollRestoration' in history)history.scrollRestoration='manual';})();</script>
 <style>@font-face{font-family:"Archivo";font-style:normal;font-weight:100 900;font-stretch:62% 125%;font-display:block;src:url(assets/archivo-variable.woff2) format("woff2")}</style>
 <style>
 /* ==========================================================================
@@ -83,6 +83,9 @@ button{font:inherit;color:inherit}
 .scene{position:absolute;inset:0;opacity:0;pointer-events:none;transform-origin:50% 50%;will-change:transform,opacity}
 .scene.on{pointer-events:auto}
 .scroller{position:relative;z-index:0;width:1px;pointer-events:none}
+/* touch screens: the arrows drive the story and the page itself never scrolls */
+html.tap:not(.reduced),.tap:not(.reduced) body{height:100%;overflow:hidden;overscroll-behavior:none}
+.tap:not(.reduced) .scroller,.tap .flight-hint{display:none}
 
 /* title */
 .title-scene{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 var(--gutter)}
@@ -211,7 +214,11 @@ button{font:inherit;color:inherit}
 /* previous and next */
 .stepper{position:fixed;right:var(--gutter);bottom:max(20px,env(safe-area-inset-bottom));z-index:38;display:flex;align-items:center;gap:4px;padding:5px;border-radius:999px;background:rgba(8,18,38,.6);border:1px solid rgba(237,240,234,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);opacity:0;visibility:hidden;translate:0 12px;transition:opacity .4s,visibility .4s,translate .5s var(--out)}
 .stepper.show{opacity:1;visibility:visible;translate:0 0}
-.step-btn{width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:var(--paper);cursor:pointer;transition:background .2s,color .2s,transform .3s var(--out)}
+.step-btn{position:relative;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:var(--paper);cursor:pointer;transition:background .2s,color .2s,transform .3s var(--out)}
+.step-btn.nudge{animation:stepNudge .9s var(--out)}
+@keyframes stepNudge{0%{background:var(--fire);color:var(--night);transform:scale(1.18)}100%{background:transparent;color:var(--paper);transform:scale(1)}}
+.tap .stepper.start #nextStop::before{content:"";position:absolute;inset:0;border-radius:50%;border:1.5px solid var(--fire);pointer-events:none;animation:stepPing 2.2s ease-out infinite}
+@keyframes stepPing{0%{opacity:.9;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.55)}}
 .step-btn:hover:not(:disabled){background:var(--fire);color:var(--night)}
 .step-btn:active:not(:disabled){transform:scale(.92)}
 .step-btn:disabled{opacity:.3;cursor:default}
@@ -415,6 +422,10 @@ mark.hl{color:var(--paper);background:linear-gradient(transparent 58%,rgba(255,1
 .term-chips button{padding:5px 11px;border-radius:999px;border:1px solid rgba(237,240,234,.18);background:rgba(237,240,234,.04);font:12px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--paper-2);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
 .term-chips button:hover{background:var(--fire);border-color:var(--fire);color:var(--night)}
 @media (hover:none){.term-line{display:none}.term-body{padding-bottom:8px}}
+.tap .term-out{overflow-y:auto;overscroll-behavior:contain;justify-content:flex-start;scrollbar-width:none;touch-action:pan-y}
+.tap .term-out::-webkit-scrollbar{display:none}
+.tap .term-out>:first-child{margin-top:auto}
+.tight .place{display:none}
 
 /* stop 4: the audit is complete */
 .scan-read.done{border-color:rgba(255,107,44,.6)}
@@ -438,7 +449,7 @@ mark.hl{color:var(--paper);background:linear-gradient(transparent 58%,rgba(255,1
 .stats dd{margin:0;max-width:22ch;font-size:13.5px;line-height:1.35;font-weight:560;font-stretch:90%;color:var(--paper-3);text-wrap:balance}
 .act-pair{display:inline-flex;gap:12px}
 .act.round{width:56px;padding:0;gap:0}
-.ticker{position:absolute;left:0;right:0;bottom:max(22px,4.5vh);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+.ticker{position:absolute;left:0;right:0;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 72px);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
 .ticker-track{display:flex;width:max-content;margin:0;animation:tick 48s linear infinite}
 .ticker-track span{display:inline-flex;align-items:center;gap:22px;padding-right:22px;font-size:13px;font-weight:700;font-stretch:96%;letter-spacing:.14em;text-transform:uppercase;color:var(--paper-3);white-space:nowrap}
 .ticker-track span::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--fire)}
@@ -535,7 +546,9 @@ mark.hl{color:var(--paper);background:linear-gradient(transparent 58%,rgba(255,1
   .place{margin-top:16px}
   .sketch{width:112px;padding:6px;border-radius:12px}
   .credit{max-width:calc(100% - 150px);font-size:10px}
-  .actions{flex-direction:column;align-items:stretch;width:min(100%,330px)}
+  .actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;width:min(100%,340px)}
+  .actions .primary,.actions .quiet{grid-column:1/-1}
+  .actions .quiet{min-height:46px}
   .robot{width:72px;height:90px}
   .bubble{font-size:15px}
   .dots{display:none}
@@ -578,9 +591,10 @@ mark.hl{color:var(--paper);background:linear-gradient(transparent 58%,rgba(255,1
   .stats div{padding:9px 2px 4px;gap:4px}
   .stats dt{font-size:28px}
   .stats dd{font-size:12px}
-  .actions .act-pair{justify-content:center}
-  .act.round{flex:1;width:auto}
-  .ticker{bottom:max(10px,2.4vh)}
+  .actions .act-pair{gap:10px}
+  .ticker{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 66px)}
+  .tap .stop,.tap .stop.flip{padding-bottom:calc(max(14px,env(safe-area-inset-bottom)) + 66px)}
+  .tap .term-out{height:calc(1.55em * 3)}
   .ticker-track span{font-size:11.5px;gap:16px;padding-right:16px}
   .peek{display:none}
   .replay{font-size:0;gap:0;padding:10px}
@@ -598,8 +612,8 @@ mark.hl{color:var(--paper);background:linear-gradient(transparent 58%,rgba(255,1
 @media (min-width:761px) and (max-width:1020px){.chapter i,.chapter span{display:none}}
 @media (max-width:760px) and (max-height:740px){.lens .ticker{display:none}.stats dd{display:none}.stats div{padding-top:6px}}
 @media (max-width:760px) and (max-height:700px){.stop,.stop.flip{row-gap:16px;padding-top:60px;padding-bottom:76px}.stop .photo,.stop.flip .photo{height:34vh}.stop.has-toy .photo{height:26vh}.story .body{font-size:15.5px}.scan-read p{display:none}.term-out{height:calc(1.55em * 2)}}
-@media (min-width:761px) and (max-height:820px){.term-out{height:calc(1.55em * 3)}.term-chips{display:none}.term-body{padding-bottom:8px}.route{margin-top:24px}}
-@media (min-width:761px) and (max-height:640px){.term{display:none}}
+@media (min-width:761px) and (max-height:820px){.term-out{height:calc(1.55em * 3)}html:not(.tap) .term-chips{display:none}.term-body{padding-bottom:8px}.route{margin-top:24px}}
+@media (min-width:761px) and (max-height:640px){.term,.lens .ticker{display:none}}
 @media (max-height:640px){.title-scene .hint span{display:none}.title-scene .hint{bottom:2vh}}
 
 /* ---------- Reduced motion and no JavaScript: a plain page ---------- */
@@ -635,7 +649,7 @@ mark.hl{color:var(--paper);background:linear-gradient(transparent 58%,rgba(255,1
 <header class="nav" id="nav">
   <i class="progress" id="progress" aria-hidden="true"></i>
   <a class="wordmark" href="#top" id="wordmark" aria-label="Noé Palego, back to the start">N<span class="o" aria-hidden="true"></span>é Palego</a>
-  <p class="chapter" id="chapter" aria-hidden="true"><b id="chNum">01 / 06</b><i></i><span id="chName">First contact</span></p>
+  <p class="chapter" id="chapter" aria-hidden="true"><b id="chNum">01 / 07</b><i></i><span id="chName">First contact</span></p>
   <nav class="nav-links" aria-label="Résumé, GitHub and contact">
     <button class="pill" type="button" data-open-cv>Résumé</button>
     <a class="pill wide-only" href="https://github.com/noepalego" target="_blank" rel="noopener noreferrer">GitHub</a>
@@ -886,6 +900,7 @@ mark.hl{color:var(--paper);background:linear-gradient(transparent 58%,rgba(255,1
   <a href="#stop4" data-k="5" data-label="Security" aria-label="Stop 4, Security in the real world"></a>
   <a href="#stop5" data-k="6" data-label="Beyond the code" aria-label="Stop 5, Beyond the code"></a>
   <a href="#stop6" data-k="7" data-label="Building with AI" aria-label="Stop 6, Building with AI"></a>
+  <a href="#contact" data-k="8.25" data-label="Let’s talk" aria-label="The end: let’s talk"></a>
 </nav>
 
 <nav class="stepper" id="stepper" aria-label="Previous and next stop">
@@ -996,6 +1011,9 @@ const TAU = Math.PI * 2;
 const fmt = n => String(Math.round(n * 10) / 10);
 const reduceMQ = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
 let reduced = !!reduceMQ.matches;
+/* a touch screen (phone, tablet): the arrows alone drive the story, the page itself never scrolls */
+const TAP = root.classList.contains('tap');
+const tapOn = () => TAP && !reduced;
 let DPR = Math.min(2, window.devicePixelRatio || 1);
 const C_FIRE = '#ff6b2c';
 const SHAKE = { x: 0, y: 0 };
@@ -1192,6 +1210,7 @@ const scenes = Array.from(document.querySelectorAll('.scene')).map((el, k) => {
 });
 const LAST = scenes.length - 1;
 const Lay = { W: 1, H: 1, UH: 0, L: 1.3, LAST, P_END: LAST + 1.25, FIN: LAST + .15 };
+dots[dots.length - 1].dataset.k = Lay.P_END; // the last dot is the end of the story, where the contact is
 /* scroll length of each step between scenes (the flight gets a longer runway) */
 const SEG_W = scenes.map((sc, k) => (scenes[k + 1] && scenes[k + 1].el.id === 'flight') || sc.el.id === 'flight' ? 1.4 : 1).concat([1, 1]);
 const Hooks = {};
@@ -1857,7 +1876,7 @@ function scrollFromP(P) {
 }
 function sizeScroller() { scroller.style.height = Math.round(scrollFromP(Lay.P_END) + innerHeight) + 'px'; }
 function onScroll() {
-  if (!Intro.done || reduced) return;
+  if (!Intro.done || reduced || TAP) return;
   Scroll.Pt = pFromScroll(scrollY);
   if (!Scroll.running) { Scroll.running = true; Ticker.add(scrollTick); }
   Stepper.noteScroll();
@@ -1880,7 +1899,7 @@ function renderAll() {
   } else if (Finale.on) { Finale.on = false; Portal.off(); }
   body.classList.toggle('at-finale', q > .02);
   const show = q > .9;
-  if (show !== Finale.revealed && (show || q < .84)) { Finale.revealed = show; lens.classList.toggle('revealed', show); if (show) { setHash('contact'); countUp(); } }
+  if (show !== Finale.revealed && (show || q < .84)) { Finale.revealed = show; lens.classList.toggle('revealed', show); if (show) { setHash('contact'); countUp(); } else setHash(scenes[LAST].el.id); }
   replayBtn.hidden = !(Intro.done && !Intro.played && P < .35);
   cameo(q > .93);
   let cur = -1;
@@ -1889,7 +1908,7 @@ function renderAll() {
   dotsEl.classList.toggle('show', P > .55 && q < .02);
   $('hint').style.opacity = String(1 - clamp(P / .18));
   Chapter.update(P, cur, q);
-  Stepper.update(P, q);
+  Stepper.update(P);
 }
 function cameo(on) {
   if (on === Finale.cameo) return;
@@ -2092,7 +2111,7 @@ const Intro = (() => {
   function release() {
     root.classList.remove('locked');
     ui.classList.add('gone');
-    window.scrollTo(0, Math.round(scrollFromP(Scroll.Pt)));
+    if (!tapOn()) window.scrollTo(0, Math.round(scrollFromP(Scroll.Pt)));
     removeEventListener('wheel', lockInput); removeEventListener('touchmove', lockInput); removeEventListener('keydown', onKey);
     renderAll();
   }
@@ -2196,7 +2215,7 @@ const Flight = (() => {
   }
   function render(f, e = 1) {
     build();
-    hint.style.opacity = (e * (1 - clamp(f / .12))).toFixed(3);
+    hint.style.opacity = (Stepper.target() === null ? e * (1 - clamp(f / .12)) : 0).toFixed(3); // no "keep scrolling" while the arrows fly
     if (Math.abs(f - lastF) < 1e-4) return; lastF = f;
     const W = Lay.W, H = Lay.H, fa = smooth(clamp((f - .08) / .84)), at = L * fa;
     const p = done.getPointAtLength(at), a1 = done.getPointAtLength(Math.max(0, at - 1.5)), a2 = done.getPointAtLength(Math.min(L, at + 1.5));
@@ -2738,12 +2757,13 @@ const Term = (() => {
   const hist = []; let hi = 0, chain = Promise.resolve(), greeted = false;
   function line(text, cls) {
     const p = document.createElement('p'); if (cls) p.className = cls; p.textContent = text;
-    out.appendChild(p); while (out.childElementCount > 12) out.firstElementChild.remove(); return p;
+    out.appendChild(p); while (out.childElementCount > 12) out.firstElementChild.remove(); out.scrollTop = out.scrollHeight; return p;
   }
+  /* on a touch screen the output scrolls with a finger; it always follows the newest line */
   function typeOut(text, cls, speed = .012) {
     const p = line('', cls);
-    if (reduced) { p.textContent = text; return Promise.resolve(); }
-    return tween(Math.max(.05, text.length * speed), k => { p.textContent = text.slice(0, Math.ceil(text.length * k)); });
+    if (reduced) { p.textContent = text; out.scrollTop = out.scrollHeight; return Promise.resolve(); }
+    return tween(Math.max(.05, text.length * speed), k => { p.textContent = text.slice(0, Math.ceil(text.length * k)); out.scrollTop = out.scrollHeight; });
   }
   const tab = url => { try { window.open(url, '_blank', 'noopener'); } catch (e) {} };
   const CMDS = {
@@ -2874,7 +2894,7 @@ const Guide = (() => {
     stop5: { el: '#stop5 .photo', done: '#stop5 .photo.pulled', say: 'Two halves, one deal. Try pulling them apart.' },
     stop6: { el: '#appCard', done: '#appCard.used', say: fine ? 'Top five! Click the card to see our app.' : 'Top five! Tap the card to see our app.' }
   };
-  const QUIPS = ['I wrote his name with a laser. No pressure.', 'The arrow keys work too. Very fancy.', 'Every stop has something to play with.', 'Beep. I mean: hello!', 'In a hurry? The résumé is up top.', 'Want to reach him? The Contact button, top right.', 'Fun fact: the map behind me is drawn live, line by line.'];
+  const QUIPS = ['I wrote his name with a laser. No pressure.', TAP ? 'Those arrows down there? They fly.' : 'The arrow keys work too. Very fancy.', 'Every stop has something to play with.', 'Beep. I mean: hello!', 'In a hurry? The résumé is up top.', 'Want to reach him? The Contact button, top right.', 'Fun fact: the map behind me is drawn live, line by line.'];
   const seen = new Set(), api = { active: false };
   let ctl = null, where = null, greeted = false, quip = 0, mx = -1, my = -1;
   const wait = (s, c) => tween(s, () => {}, t => t, c);
@@ -2925,7 +2945,7 @@ const Guide = (() => {
       await Robot.flyTo(p.x, p.y, 1, easeInOut3, c);
     } else await enter(p, c);
     Robot.touch(true); Robot.face(-1); Robot.look(mx >= 0 ? { x: mx, y: my } : null);
-    if (first) { await Robot.say(Entry.back ? 'Welcome back! The intro is one click away, bottom left.' : "Welcome in! Scroll down, I'll show you around.", c); await wait(4, c); Robot.quiet(); }
+    if (first) { await Robot.say(Entry.back ? 'Welcome back! The intro is one click away, bottom left.' : TAP ? "Welcome in! Tap the arrows, I'll show you around." : "Welcome in! Scroll down, I'll show you around.", c); await wait(4, c); Robot.quiet(); }
   }
   async function tip(id, c) {
     where = id;
@@ -3152,6 +3172,23 @@ addEventListener('hashchange', () => { const P = HASHES[location.hash.slice(1)];
 /* ==========================================================================
    Wiring
    ========================================================================== */
+if (TAP) $('hint').firstElementChild.textContent = 'Tap the arrow to begin';
+/* phones: a stop has to fit between the top bar and the arrows. The photo gives way
+   first; if that is not enough, the place line goes too (the coordinates are a bonus). */
+function fitStops() {
+  for (const sc of scenes) {
+    const ph = sc.photo, st = sc.el.querySelector('.story');
+    if (!ph || !st || !sc.el.classList.contains('stop')) continue;
+    ph.style.height = ''; sc.el.classList.remove('tight');
+    if (reduced || innerWidth > 760) continue;
+    const cs = getComputedStyle(sc.el), gap = parseFloat(cs.rowGap) || 0;
+    const room = sc.el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - gap - 6;
+    let free = room - st.offsetHeight;
+    if (free >= ph.offsetHeight) continue;
+    if (free < 120) { sc.el.classList.add('tight'); free = room - st.offsetHeight; }
+    ph.style.height = Math.round(clamp(free, 92, ph.offsetHeight)) + 'px';
+  }
+}
 function layout() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
   const w = root.clientWidth || innerWidth, h = innerHeight;
@@ -3161,6 +3198,7 @@ function layout() {
   Lay.W = w; Lay.H = h;
   if (!barOnly) { Lay.UH = h; sizeScroller(); }
   Portal.layout();
+  fitStops(); // before the flight measures where it lands
   FX.resize(); Sparks.resize(); Toys.resize(); Flight.layout(); Scanner.resize();
   Ambient.resize(); Home.resize();
 }
@@ -3172,8 +3210,7 @@ addEventListener('resize', () => {
     const P = Scroll.Pt; // the place in the story survives the new size
     layout(); buildMap();
     if (Intro.done && !reduced) {
-      const y = Math.round(scrollFromP(P));
-      if (Math.abs(scrollY - y) > 1) window.scrollTo(0, y);
+      if (!TAP) { const y = Math.round(scrollFromP(P)); if (Math.abs(scrollY - y) > 1) window.scrollTo(0, y); }
       Scroll.Pt = Scroll.Pr = P; renderAll(); Guide.relayout();
     }
   }, 140);
@@ -3181,28 +3218,70 @@ addEventListener('resize', () => {
 const onReduce = () => { reduced = !!reduceMQ.matches; root.classList.toggle('reduced', reduced); if (reduced) Intro.finalize(); else Ambient.start(); layout(); renderAll(); };
 if (reduceMQ.addEventListener) reduceMQ.addEventListener('change', onReduce); else if (reduceMQ.addListener) reduceMQ.addListener(onReduce);
 
-/* previous / next: glide from stop to stop. The flight counts as part of the
-   way to Montréal, so crossing it takes a little longer and plays it whole.
-   And when the visitor stops scrolling between two stops, the page settles on
-   one of them (the one they were heading for), so it never rests half way. */
+/* previous / next: glide from stop to stop. One step across the Atlantic (stop 2
+   to stop 3) gives the flight time to be seen, from Luxembourg to Montréal.
+   With a mouse or a trackpad the page scroll drives the story, and when the
+   visitor stops scrolling between two stops, the page settles on the one they
+   were heading for, so it never rests half way. On a touch screen the arrows
+   alone drive it: the page never scrolls, so it can never stop half way. */
 const Stepper = (() => {
   const nav = $('stepper'), prev = $('prevStop'), next = $('nextStop'), count = $('stepCount');
   const stops = scenes.filter(sc => sc.el.id !== 'flight').map(sc => sc.k).concat([Lay.P_END]);
   const fk = scenes.findIndex(sc => sc.el.id === 'flight');
+  /* the plane is in the air from P = fk - .2 to fk + .58 (see Hooks.flight) */
+  const AIR = [fk - .2, fk + .58];
   let cur = null, label = '', shown = false, settleT = 0, rest = 0, touching = false;
   function cancel() { if (cur) { cur.dead = true; cur = null; } }
+  /* the story goes to P: through the page scroll, or directly on a touch screen */
+  function place(P) {
+    if (tapOn()) { Scroll.Pt = Scroll.Pr = P; renderAll(); }
+    else window.scrollTo(0, Math.round(scrollFromP(P)));
+  }
+  /* time spent per unit of story: `slow` times more while the plane is in the air */
+  function pace(P, slow) {
+    const h = .12, up = smooth(clamp((P - AIR[0] + h) / (2 * h))), down = smooth(clamp((P - AIR[1] + h) / (2 * h)));
+    return 1 + (slow - 1) * up * (1 - down);
+  }
+  /* a click is an impulse: the glide sets off at once at a fair speed, then comes to rest gently
+     (k is the share of the time gone, the result the share of the way done) */
+  const LAUNCH = (() => {
+    const N = 400, v0 = .4, a = .12, b = .42, cum = new Float64Array(N + 1);
+    const vel = k => (k < a ? lerp(v0, 1, smooth(k / a)) : 1) * (k > 1 - b ? smooth((1 - k) / b) : 1);
+    for (let i = 1; i <= N; i++) cum[i] = cum[i - 1] + vel((i - .5) / N);
+    return k => { const x = clamp(k) * N, i = Math.min(N - 1, x | 0); return (cum[i] + (cum[i + 1] - cum[i]) * (x - i)) / cum[N]; };
+  })();
+  /* where the glide is at progress k: the stop you leave answers right away (its first stretch
+     shows nothing yet, so it goes by fast), and the flight is taken `slow` times slower */
+  function course(from, to, slow, quiet) {
+    if (quiet) return k => lerp(from, to, easeInOut3(k)); // settling after a scroll: soft both ways
+    const N = 256, cum = new Float64Array(N + 1);
+    for (let i = 1; i <= N; i++) {
+      const P = lerp(from, to, (i - .5) / N);
+      cum[i] = cum[i - 1] + pace(P, slow) * (1 - .5 * (1 - smooth(clamp(Math.abs(P - from) / .22))));
+    }
+    return k => {
+      const s = LAUNCH(k) * cum[N];
+      let lo = 0, hi = N;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= s) lo = m; else hi = m; }
+      return lerp(from, to, (lo + clamp((s - cum[lo]) / (cum[hi] - cum[lo] || 1))) / N);
+    };
+  }
   function glide(P, quiet) {
     P = clamp(P, 0, Lay.P_END);
-    if (reduced || !Intro.done) { window.scrollTo(0, scrollFromP(P)); return; }
+    if (reduced || !Intro.done) { place(P); return; }
     cancel(); clearTimeout(settleT);
-    const y0 = scrollY, y1 = scrollFromP(P), from = Scroll.Pt;
-    if (Math.abs(y1 - y0) < 2) { rest = P; return; }
+    const from = Scroll.Pt;
+    if (Math.abs(P - from) < .002) { rest = P; return; }
     const fly = fk >= 0 && Math.min(from, P) < fk && Math.max(from, P) > fk;
-    const me = cur = { to: P, t: 0, dur: fly ? 2.8 : clamp(.75 + .3 * Math.abs(P - from), .75, 2.4), dead: false, quiet: !!quiet };
+    /* one step over the ocean: forward, the whole flight plays at a pace you can follow; back, a bit quicker */
+    const hop = fly && Math.abs(P - from) < 2.1, fwd = P > from;
+    const dur = hop ? (fwd ? 4.4 : 3) : fly ? 2.8 : clamp(.75 + .3 * Math.abs(P - from), .75, 2.4);
+    const at = course(from, P, hop ? (fwd ? 4.8 : 2.6) : 1, quiet);
+    const me = cur = { to: P, t: 0, dur, dead: false, quiet: !!quiet };
     Ticker.add(dt => {
       if (me.dead) return false;
       me.t += dt; const k = clamp(me.t / me.dur);
-      window.scrollTo(0, Math.round(lerp(y0, y1, easeInOut3(k))));
+      place(at(k));
       if (k >= 1) { if (cur === me) { cur = null; rest = P; } return false; }
     });
     if (Sound.on && !quiet) { Sound.init(); Sound.whoosh(0, Math.min(.8, me.dur * .45), 350, 1500, .025); }
@@ -3210,7 +3289,10 @@ const Stepper = (() => {
   /* the scroll stopped: if it rests between two stops, carry on to the one the visitor was heading for */
   function settle() {
     settleT = 0;
-    if (cur || touching || reduced || !Intro.done || dialogOpen()) return;
+    if (cur || touching || reduced || TAP || !Intro.done || dialogOpen()) return;
+    /* at the very bottom the story is at its end, even if a toolbar left the page a few pixels short:
+       never read that as a step back (it used to send phones from the end back to stop 6) */
+    if (scrollY > 0 && scrollY >= root.scrollHeight - innerHeight - 2) { rest = Lay.P_END; return; }
     const P = Scroll.Pt, i = stops.findIndex(s => s >= P - .002);
     if (i < 0) return;
     if (Math.abs(stops[i] - P) < .003) { rest = stops[i]; return; }
@@ -3230,12 +3312,31 @@ const Stepper = (() => {
   }
   prev.addEventListener('click', () => step(-1));
   next.addEventListener('click', () => step(1));
-  /* a real wheel move takes over; the last crumbs of trackpad inertia do not stop the settling */
-  addEventListener('wheel', e => { if (cur && cur.quiet && Math.abs(e.deltaY) < 6 && Math.abs(e.deltaX) < 6) return; cancel(); }, { passive: true });
-  addEventListener('touchstart', () => { touching = true; cancel(); clearTimeout(settleT); }, { passive: true });
-  const lift = () => { touching = false; clearTimeout(settleT); settleT = setTimeout(settle, 220); };
-  addEventListener('touchend', lift, { passive: true });
-  addEventListener('touchcancel', lift, { passive: true });
+  /* a swipe on a touch screen does not move the story: it lights up the arrow that does */
+  function nudge(dir) {
+    const b = dir > 0 ? next : prev;
+    if (b.disabled) return;
+    b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge');
+  }
+  [prev, next].forEach(b => b.addEventListener('animationend', () => b.classList.remove('nudge')));
+  if (TAP) {
+    let sx = 0, sy = 0;
+    addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+    addEventListener('touchend', e => {
+      if (reduced || !Intro.done || dialogOpen() || e.touches.length) return;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dy) < 36 || Math.abs(dy) < Math.abs(dx) * 1.3) return;
+      if (e.target.closest && e.target.closest('.term-out,.diploma,#stop4 .photo,#stop5 .photo,.stepper')) return;
+      nudge(dy < 0 ? 1 : -1);
+    }, { passive: true });
+  } else {
+    /* a real wheel move takes over; the last crumbs of trackpad inertia do not stop the settling */
+    addEventListener('wheel', e => { if (cur && cur.quiet && Math.abs(e.deltaY) < 6 && Math.abs(e.deltaX) < 6) return; cancel(); }, { passive: true });
+    addEventListener('touchstart', () => { touching = true; cancel(); clearTimeout(settleT); }, { passive: true });
+    const lift = () => { touching = false; clearTimeout(settleT); settleT = setTimeout(settle, 220); };
+    addEventListener('touchend', lift, { passive: true });
+    addEventListener('touchcancel', lift, { passive: true });
+  }
   /* keyboard: arrows, Page Up/Down and Space move one stop; Home and End go to either end */
   addEventListener('keydown', e => {
     if (!Intro.done || reduced || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || dialogOpen()) return;
@@ -3250,13 +3351,13 @@ const Stepper = (() => {
     else if (e.key === 'Home') { e.preventDefault(); glide(0); }
     else if (e.key === 'End') { e.preventDefault(); glide(Lay.P_END); }
   });
-  function update(P, q) {
-    const on = q < .02;
-    if (on !== shown) { shown = on; nav.classList.toggle('show', on); }
+  /* the arrows stay at hand all the way, the end included: six stops, then the end is the seventh */
+  function update(P) {
+    if (!shown) { shown = true; nav.classList.add('show'); }
     let n = 0;
     if (P >= .5) dots.forEach((d, i) => { if (P >= +d.dataset.k - .5) n = i + 1; });
     const l = n ? n + ' / ' + dots.length : 'Start';
-    if (l !== label) { label = l; count.textContent = l; }
+    if (l !== label) { label = l; count.textContent = l; nav.classList.toggle('start', !n); }
     const at = cur ? cur.to : P;
     prev.disabled = at < .04;
     next.disabled = at > Lay.P_END - .04;
