@@ -550,7 +550,7 @@ html.m3d:not(.tap) .stop .photo{height:min(58vh,560px);align-self:center}
 .m3d .stop .story{padding:clamp(18px,2.1vw,30px);border-radius:20px;background:linear-gradient(160deg,rgba(9,18,38,.8),rgba(5,10,22,.7));border:1px solid rgba(237,240,234,.13);box-shadow:0 30px 80px -34px rgba(0,0,0,.7)}
 html.m3d:not(.tap) .stop .story{background:linear-gradient(160deg,rgba(9,18,38,.8),rgba(5,10,22,.72));-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
 .m3d .title-scene>:not(.hint){text-shadow:0 2px 24px rgba(2,5,12,.85)}
-.m3d .title-scene::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(62% 46% at 50% 44%,rgba(3,6,14,.62),rgba(3,6,14,.28) 58%,rgba(3,6,14,0) 82%);opacity:0;transition:opacity .6s}
+.m3d .title-scene::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(62% 46% at 50% 44%,rgba(3,6,14,.62),rgba(3,6,14,.28) 58%,rgba(3,6,14,0) 82%),linear-gradient(rgba(3,6,14,0) 52%,rgba(3,6,14,.5) 74%,rgba(3,6,14,.6) 100%);opacity:0;transition:opacity .6s}
 .m3d .title-scene.on::before{opacity:1}
 .m3d .flight{background:none}
 .m3d .atlas-box{inset:auto;left:0;top:0;width:520px;height:346px;z-index:1;transform-origin:0 0;visibility:hidden;background:#0d2c52}
@@ -3656,10 +3656,18 @@ const Museum = (() => {
     const iw = a.tex.image.width || 1, ih = a.tex.image.height || 1, qa = a.ww / a.hw, ia = iw / ih;
     if (ia > qa) { a.tex.repeat.set(qa / ia, 1); a.tex.offset.set((1 - qa / ia) / 2, 0); } else { a.tex.repeat.set(1, ia / qa); a.tex.offset.set(0, (1 - ia / qa) / 2); }
   }
+  /* a photo's layout box in canvas pixels, without the transform that hangs it on its wall. Its offsetLeft would
+     not do: on screens wider than 1500 px the stop is centered with a margin, and the photo slid off its frame. */
+  function layoutBox(el) {
+    const keep = el.style.transform; el.style.transform = 'none';
+    const b = el.getBoundingClientRect(), c = canvas.getBoundingClientRect();
+    el.style.transform = keep;
+    return { x: b.left - c.left, y: b.top - c.top, w: b.width, h: b.height };
+  }
   /* where the camera stands so the artwork lands exactly on the page's photo box */
   function rest(a) {
     const ph = a.photo, W = VW, H = VH;
-    const r = { x: ph.offsetLeft, y: ph.offsetTop, w: ph.offsetWidth, h: ph.offsetHeight };
+    const r = layoutBox(ph);
     if (r.w < 8 || r.h < 8) return null;
     a.box = r;
     const th = Math.tan(FOV * D2R / 2), asp = W / H;
@@ -4040,25 +4048,95 @@ const Museum = (() => {
     const d = cnv(128, 128), h = d.getContext('2d');
     h.filter = 'blur(10px)'; h.fillStyle = '#000'; h.fillRect(26, 22, 76, 86); TX.shadow = toTex(d);
   }
-  /* other works on the walls: abstract canvases, each one its own composition */
-  const PALETTES = [['#0e1f3d', '#ff6b2c', '#ffc15e', '#edf0ea'], ['#1b2a3a', '#8fb4df', '#edf0ea', '#c94f2c'], ['#2d1c14', '#d9a441', '#f2e6cf', '#6b8f8a'], ['#101418', '#e8e2d4', '#b23a2f', '#3f5f8a'], ['#203024', '#e1c16e', '#d9734e', '#f4efe6']];
-  function texArt(seed, w, h) {
-    const W = LOW ? 256 : 384, H = Math.round(W * h / w), c = cnv(W, H), g = c.getContext('2d'), r = mulberry32(seed), pal = PALETTES[seed % PALETTES.length];
-    const pick = () => pal[(r() * pal.length) | 0];
-    g.fillStyle = pal[0]; g.fillRect(0, 0, W, H);
-    const kind = seed % 3;
-    if (kind === 0) {        // color fields
-      let y = H * .06; while (y < H * .94) { const hh = H * (.18 + r() * .3); g.fillStyle = pick(); g.globalAlpha = .75 + r() * .25; g.fillRect(W * .07, y, W * .86, Math.min(hh, H * .94 - y)); y += hh + H * .04; }
-    } else if (kind === 1) { // circles and bars
-      for (let i = 0; i < 7; i++) { g.fillStyle = pick(); g.globalAlpha = .8; g.beginPath(); g.arc(r() * W, r() * H, W * (.06 + r() * .22), 0, TAU); g.fill(); }
-      for (let i = 0; i < 4; i++) { g.fillStyle = pick(); g.fillRect(r() * W, 0, W * (.01 + r() * .04), H); }
-    } else {                 // a horizon, like a landscape
-      const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, pal[1]); sky.addColorStop(.55, pal[2]); sky.addColorStop(1, pal[0]); g.fillStyle = sky; g.fillRect(0, 0, W, H);
-      g.fillStyle = pal[3]; g.globalAlpha = .9; g.beginPath(); g.moveTo(0, H * .7); for (let x = 0; x <= W; x += W / 8) g.lineTo(x, H * (.6 + r() * .14)); g.lineTo(W, H); g.lineTo(0, H); g.fill();
-      g.fillStyle = pal[1]; g.beginPath(); g.arc(W * (.25 + r() * .5), H * .32, W * .07, 0, TAU); g.fill();
+  /* other works on the walls. Luxembourg: old masters (a landscape, a seascape, a portrait, a still life) under
+     yellowed varnish. Montréal: modern art (color fields, a grid, circles, a gestural painting, hard edges). */
+  const CLASSIC = { 11: 0, 4: 1, 7: 2, 12: 3, 3: 2, 8: 0, 5: 1, 9: 2, 2: 3 };
+  function texArt(seed, w, h, style) {
+    const W = LOW ? 256 : 512, H = Math.round(W * h / w), c = cnv(W, H), g = c.getContext('2d'), r = mulberry32(seed * 7 + 3);
+    const R = (a, b) => a + r() * (b - a), soft = px => { g.filter = 'blur(' + px.toFixed(1) + 'px)'; }, sharp = () => { g.filter = 'none'; };
+    const hsl = (hh, s, l, a = 1) => 'hsla(' + hh.toFixed(0) + ',' + s.toFixed(0) + '%,' + l.toFixed(0) + '%,' + a + ')';
+    const oval = (x, y, rx, ry, a0 = 0, a1 = TAU) => { g.beginPath(); g.ellipse(x, y, rx, ry, 0, a0, a1); g.fill(); };
+    if (style === 'classic') {
+      const kind = CLASSIC[seed] != null ? CLASSIC[seed] : seed % 4;
+      if (kind < 2) {   // a landscape, or the sea, under a soft sky
+        const warm = r() < .55, hz = H * R(.5, .6);
+        const sky = g.createLinearGradient(0, 0, 0, hz);
+        sky.addColorStop(0, warm ? '#4a6d8f' : '#3c5a7c'); sky.addColorStop(.7, warm ? '#e8c89a' : '#b7c8cf'); sky.addColorStop(1, warm ? '#f4d9a8' : '#dfe3d6');
+        g.fillStyle = sky; g.fillRect(0, 0, W, hz + 2);
+        soft(W * .012);
+        for (let i = 0; i < 7; i++) { g.fillStyle = warm ? hsl(30, 60, R(78, 92), .55) : hsl(210, 15, R(80, 94), .6); oval(R(0, W), R(H * .08, hz * .7), W * R(.08, .2), H * R(.03, .07)); }
+        if (warm) { soft(W * .02); g.fillStyle = 'rgba(255,236,190,.9)'; oval(W * R(.2, .8), hz * R(.6, .82), W * .05, W * .05); }
+        sharp();
+        if (kind === 0) {   // hills going blue with distance, a lake, trees on the near bank
+          const ridge = (base, amp, col, n) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += W / 40) g.lineTo(x, base + Math.sin(x / W * n + seed) * amp + Math.sin(x / W * n * 2.7 + seed * 2) * amp * .4); g.lineTo(W, H); g.closePath(); g.fill(); };
+          ridge(hz - H * .06, H * .03, warm ? '#8a8f9c' : '#7f93a3', 5);
+          ridge(hz + H * .02, H * .025, warm ? '#5d6b45' : '#4d6248', 7);
+          const lk = g.createLinearGradient(0, hz + H * .06, 0, hz + H * .16); lk.addColorStop(0, warm ? '#e7cfa3' : '#c9d4d4'); lk.addColorStop(1, warm ? '#9fa48e' : '#8aa0a8');
+          g.fillStyle = lk; g.fillRect(0, hz + H * .06, W, H * .1);
+          ridge(hz + H * .17, H * .03, '#3d4a2c', 4);
+          for (let i = 0; i < 9; i++) { const x = R(0, W), y = hz + H * R(.12, .3), s = W * R(.03, .07); g.fillStyle = '#3b2a1c'; g.fillRect(x - s * .07, y, s * .14, s * 1.1); g.fillStyle = hsl(R(80, 110), 30, R(16, 26)); oval(x, y, s * .6, s * .8); }
+        } else {            // the sea, its waves, a sailing boat
+          const sea = g.createLinearGradient(0, hz, 0, H); sea.addColorStop(0, warm ? '#6f8a8c' : '#4e6b78'); sea.addColorStop(1, '#22343a');
+          g.fillStyle = sea; g.fillRect(0, hz, W, H - hz);
+          g.strokeStyle = 'rgba(240,240,225,.55)'; g.lineWidth = Math.max(1, W / 300);
+          for (let i = 0; i < 70; i++) { const y = hz + Math.pow(r(), .7) * (H - hz), x = R(0, W), l = W * R(.02, .06) * (1 + (y - hz) / (H - hz)); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y - l * .15, x + l, y); g.stroke(); }
+          const bx = W * R(.3, .7), by = hz + H * .05, bs = H * .16;
+          g.fillStyle = '#2b1e16'; g.beginPath(); g.moveTo(bx - bs * .45, by); g.lineTo(bx + bs * .45, by); g.lineTo(bx + bs * .3, by + bs * .12); g.lineTo(bx - bs * .3, by + bs * .12); g.closePath(); g.fill();
+          g.fillStyle = '#efe6d2'; g.beginPath(); g.moveTo(bx, by - bs); g.lineTo(bx, by - bs * .05); g.lineTo(bx + bs * .4, by - bs * .08); g.closePath(); g.fill();
+          g.beginPath(); g.moveTo(bx - bs * .03, by - bs * .85); g.lineTo(bx - bs * .03, by - bs * .08); g.lineTo(bx - bs * .35, by - bs * .1); g.closePath(); g.fill();
+        }
+      } else if (kind === 2) {   // a portrait: a sitter in dark clothes and a white collar, lit from the left
+        const bg = g.createRadialGradient(W * .3, H * .25, 0, W * .4, H * .4, H * .9); bg.addColorStop(0, '#5a4a34'); bg.addColorStop(1, '#17120c');
+        g.fillStyle = bg; g.fillRect(0, 0, W, H);
+        const cx = W * .5, hy = H * .36, hr = Math.min(W * .15, H * .12);
+        g.fillStyle = '#16100c'; g.beginPath(); g.moveTo(cx - W * .44, H); g.quadraticCurveTo(cx - W * .4, hy + hr * 1.7, cx, hy + hr * 1.35); g.quadraticCurveTo(cx + W * .4, hy + hr * 1.7, cx + W * .44, H); g.closePath(); g.fill();
+        g.fillStyle = '#e9e1cf'; oval(cx, hy + hr * 1.32, hr * 1.15, hr * .32);
+        const face = g.createRadialGradient(cx - hr * .35, hy - hr * .3, hr * .1, cx, hy, hr * 1.2); face.addColorStop(0, '#f0caa2'); face.addColorStop(.6, '#c48f68'); face.addColorStop(1, '#6b4630');
+        g.fillStyle = face; oval(cx, hy, hr * .78, hr);
+        g.fillStyle = r() < .5 ? '#2a1a10' : '#5b4630'; oval(cx, hy - hr * .42, hr * .86, hr * .64, Math.PI, TAU);
+        g.fillStyle = 'rgba(60,30,20,.55)'; oval(cx - hr * .3, hy - hr * .05, hr * .11, hr * .05); oval(cx + hr * .3, hy - hr * .05, hr * .11, hr * .05);
+      } else {                   // a still life: fruit, a jug, a white cloth on a dark table
+        const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#3a2f22'); bg.addColorStop(1, '#0f0c08');
+        g.fillStyle = bg; g.fillRect(0, 0, W, H);
+        const ty = H * .62; g.fillStyle = '#3d2716'; g.fillRect(0, ty, W, H - ty); g.fillStyle = 'rgba(255,220,170,.18)'; g.fillRect(0, ty, W, H * .015);
+        g.fillStyle = '#e6ddc8'; g.beginPath(); g.moveTo(W * .15, ty); g.lineTo(W * .7, ty); g.lineTo(W * .78, H); g.lineTo(W * .08, H); g.closePath(); g.fill();
+        const jx = W * .68, jy = ty - H * .02; g.fillStyle = '#6f5a3a'; oval(jx, jy - H * .1, W * .09, H * .12); g.fillRect(jx - W * .04, jy - H * .3, W * .08, H * .12);
+        for (let i = 0; i < 6; i++) { const fx = W * R(.22, .55), fy = ty - H * R(0, .05), fr = W * R(.04, .07), hue = [5, 20, 35, 80, 350][(r() * 5) | 0], fg = g.createRadialGradient(fx - fr * .3, fy - fr * .3, fr * .1, fx, fy, fr); fg.addColorStop(0, hsl(hue, 80, 62)); fg.addColorStop(1, hsl(hue, 70, 22)); g.fillStyle = fg; oval(fx, fy, fr, fr); }
+      }
+      /* brushwork, then the varnish: yellowed, and darker toward the edges */
+      g.globalAlpha = .06; for (let i = 0; i < 1400; i++) { g.fillStyle = r() < .5 ? '#000' : '#fff'; g.fillRect(R(0, W), R(0, H), R(2, 6), 1.5); }
+      g.globalAlpha = 1; g.globalCompositeOperation = 'multiply'; g.fillStyle = 'rgb(255,236,196)'; g.fillRect(0, 0, W, H);
+      const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .3, W / 2, H / 2, Math.max(W, H) * .75); v.addColorStop(0, '#ffffff'); v.addColorStop(1, '#5a4632');
+      g.fillStyle = v; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+    } else {
+      const kind = seed % 5;
+      if (kind === 0) {          // color fields, soft-edged, floating on a ground
+        const base = R(0, 360), n = 2 + (r() < .5 ? 1 : 0), fh = (H * .86 - (n - 1) * H * .05) / n;
+        g.fillStyle = hsl(base, 55, 26); g.fillRect(0, 0, W, H);
+        soft(W * .01); let y = H * .07;
+        for (let i = 0; i < n; i++) { g.fillStyle = hsl((base + R(10, 60) * (i % 2 ? -1 : 1) + 360) % 360, R(55, 80), R(38, 62), .92); g.fillRect(W * .08, y, W * .84, fh); y += fh + H * .05; }
+        sharp();
+      } else if (kind === 1) {   // black lines on white, blocks of red, blue and yellow
+        g.fillStyle = '#efece3'; g.fillRect(0, 0, W, H);
+        const xs = [0, W * R(.2, .35), W * R(.55, .7), W], ys = [0, H * R(.2, .4), H * R(.6, .8), H], cols = ['#c8312b', '#1f4aa0', '#f2c230'];
+        for (let k = 0; k < 4; k++) { const i = (r() * 3) | 0, j = (r() * 3) | 0; g.fillStyle = cols[k % 3]; g.fillRect(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j]); }
+        g.fillStyle = '#111'; const lw = W * .022; for (const x of xs.slice(1, 3)) g.fillRect(x - lw / 2, 0, lw, H); for (const y of ys.slice(1, 3)) g.fillRect(0, y - lw / 2, W, lw);
+      } else if (kind === 2) {   // squares with concentric circles
+        const nx = 3, ny = Math.max(2, Math.round(3 * H / W)), cw = W / nx, ch = H / ny;
+        for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { g.fillStyle = hsl(R(0, 360), 60, R(30, 55)); g.fillRect(i * cw, j * ch, cw + 1, ch + 1); for (let k = 4; k >= 1; k--) { g.fillStyle = hsl(R(0, 360), R(55, 85), R(40, 70)); oval(i * cw + cw / 2, j * ch + ch / 2, Math.min(cw, ch) * .42 * k / 4, Math.min(cw, ch) * .42 * k / 4); } }
+      } else if (kind === 3) {   // a gestural painting: drips and swings of paint
+        g.fillStyle = '#ece6d8'; g.fillRect(0, 0, W, H); g.lineCap = 'round';
+        for (const col of ['#1b1b1b', '#1b1b1b', '#b8382a', '#2c4f8c', '#e2b23a', '#ffffff']) { g.strokeStyle = col; for (let s = 0; s < 7; s++) { g.lineWidth = R(1, W / 90); g.beginPath(); let x = R(0, W), y = R(0, H); g.moveTo(x, y); for (let k = 0; k < 9; k++) { const nx = x + R(-W * .3, W * .3), ny = y + R(-H * .3, H * .3); g.quadraticCurveTo(x + R(-W * .2, W * .2), y + R(-H * .2, H * .2), nx, ny); x = nx; y = ny; } g.stroke(); } }
+      } else {                   // hard edges: a disc over bands of color
+        const a = R(0, 360); g.fillStyle = hsl(a, 30, 88); g.fillRect(0, 0, W, H);
+        for (let i = 0; i < 5; i++) { g.fillStyle = hsl((a + i * 47) % 360, 70, 45 + i * 5); g.fillRect(0, H * (.45 + i * .11), W, H * .11 + 1); }
+        g.fillStyle = hsl((a + 180) % 360, 80, 50); oval(W * R(.3, .7), H * .36, Math.min(W, H) * .24, Math.min(W, H) * .24);
+      }
+      g.globalAlpha = .05; for (let i = 0; i < 900; i++) { g.fillStyle = r() < .5 ? '#000' : '#fff'; g.fillRect(R(0, W), R(0, H), 2, 2); }
+      g.globalAlpha = 1;
     }
-    g.globalAlpha = .07; for (let i = 0; i < 900; i++) { g.fillStyle = r() < .5 ? '#000' : '#fff'; g.fillRect(r() * W, r() * H, 2, 2); }   // the grain of paint
-    g.globalAlpha = 1; const t = toTex(c); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t;
+    sharp();
+    const t = toTex(c); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t;
   }
   /* text on a plate, for signs and labels */
   function texText(lines, o = {}) {
@@ -4407,7 +4485,7 @@ const Museum = (() => {
   /* other works on the walls: a canvas in a frame, a soft shadow, the light it gets */
   let POOL = null;
   function deco(g, frame, seed, w, h, x, y, z, ry) {
-    const map = texArt(seed, w, h), fw = frame.userData.fw || .05, fd = .045;
+    const map = texArt(seed, w, h, frame.userData.profile === 'gilt' ? 'classic' : 'modern'), fw = frame.userData.fw || .05, fd = .045;
     if (!POOL) POOL = basic(Object.assign({ map: TX.glow, color: 0xffd6a0, transparent: true, opacity: .14, depthWrite: false, fog: false }, ADD));
     const M4 = new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(1, 1, 1));
     const put = (mat, geo) => addB(mat, geo.applyMatrix4(M4), g);
@@ -4908,7 +4986,7 @@ const Museum = (() => {
     batchEnd();
     quad(g, glass, FW * 2, FH, 0, FH / 2, FZ1);
     flat(g, basic({ color: 0x080b12, fog: false }), -60, FZ1 - .1, 60, FZ1 - 6, -.6, true);   // a strip of terrace, then the bank drops to the river
-    bench(g, -2.6, -61.6, 0, 'mtl'); bench(g, 2.6, -61.6, 0, 'mtl');
+    bench(g, -3.4, -64.1, 0, 'mtl'); bench(g, 3.4, -64.1, 0, 'mtl');
     /* the city: through the glass of the last room, and through the window of the arrival hall */
     const V1 = cityView(g, far, city, { cx: 0, cz: FZ1, ry: 0, fd: 125, cd: 58, y0: -2.2 });
     const V2 = cityView(g, far, city, { cx: 6.6, cz: -4.5, ry: -Math.PI / 2, fd: 110, cd: 52, y0: -1.5 });
@@ -4937,10 +5015,10 @@ const Museum = (() => {
     /* frames, black and thin; and the four artworks, on their white walls */
     const look1 = { frame: FRAME_BLACK, frameW: .035 };
     const arts = [
-      artwork('stop3', 4, { place: 'mtl', n: { x: 1, z: 0 }, cx: X - 5.1, cz: -14.8, ceil: 5.1, roof: 4.6, label: cartel('Across the Atlantic', 'Montréal, 2025'), look: look1 }),
-      artwork('stop4', 5, { place: 'mtl', n: { x: -1, z: 0 }, cx: X + 5.1, cz: -25.8, ceil: 5.1, roof: 4.6, label: cartel('Security', 'Esch-sur-Alzette, 2026'), look: look1 }),
-      artwork('stop5', 6, { place: 'mtl', n: { x: 1, z: 0 }, cx: X - 5.1, cz: -36.8, ceil: 5.1, roof: 4.6, label: cartel('Beyond the code', 'Deloitte, 2026'), look: look1 }),
-      artwork('stop6', 7, { place: 'mtl', n: { x: -1, z: 0 }, cx: X + 5.1, cz: -47.8, ceil: 5.1, roof: 4.6, label: cartel('Building with AI', 'PolyFinances Datathon, 2026'), look: look1 })
+      artwork('stop3', 4, { place: 'mtl', n: { x: 1, z: 0 }, cx: X - 5.1, cz: -14.8, ceil: 4.7, roof: 4.6, label: cartel('Across the Atlantic', 'Montréal, 2025'), look: look1 }),
+      artwork('stop4', 5, { place: 'mtl', n: { x: -1, z: 0 }, cx: X + 5.1, cz: -25.8, ceil: 4.7, roof: 4.6, label: cartel('Security', 'Esch-sur-Alzette, 2026'), look: look1 }),
+      artwork('stop5', 6, { place: 'mtl', n: { x: 1, z: 0 }, cx: X - 5.1, cz: -36.8, ceil: 4.7, roof: 4.6, label: cartel('Beyond the code', 'Deloitte, 2026'), look: look1 }),
+      artwork('stop6', 7, { place: 'mtl', n: { x: -1, z: 0 }, cx: X + 5.1, cz: -47.8, ceil: 4.7, roof: 4.6, label: cartel('Building with AI', 'PolyFinances Datathon, 2026'), look: look1 })
     ];
     K(3.77, 'mtl', X, EYE, 1.0, 0, 0);
     K(3.9, 'mtl', X + .3, EYE, -5.2, 12, 0);
@@ -4959,7 +5037,7 @@ const Museum = (() => {
       LIT.hemi.intensity = .04; LIT.hemi.color.set(0xc9d2e6); LIT.hemi.groundColor.set(0x16120e);
       LIT.warm.color.set(0xffe9cf); LIT.warm.position.set(X, 4.2, Math.max(-60, o.z - 2.5)); LIT.warm.intensity = 3; LIT.warm.distance = 12;
       LIT.moon.intensity = .1;
-      const lit = ML.map(L => [L, Math.abs(L.z - o.z)]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([L, d]) => Object.assign({}, L, { k: L.k * (1 - smooth(clamp((d - 9) / 10))) }));
+      const lit = ML.map(L => [L, Math.abs(L.z - o.z)]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([L, d]) => Object.assign({}, L, { k: L.k * (1 - smooth(clamp((d - 6) / 10))) }));
       rects(lit, 1, 0xfff4e6);
       const near = arts.filter(a => a && Math.abs(a.k - P) < 1.6);
       near.slice(0, 3).forEach((a, i) => spotOn(LIT.spots[i], a, 28));
@@ -4991,7 +5069,7 @@ const Museum = (() => {
       const a = [...rests].reverse().find(r => r.P <= k.P && r.place === k.place), b = rests.find(r => r.P >= k.P && r.place === k.place);
       k.sy = a && b ? lerp(a.sy, b.sy, (k.P - a.P) / ((b.P - a.P) || 1)) : a ? a.sy : b ? b.sy : 0;
     }
-    for (const a of ARTS) if (a.fixed) a.box = { x: a.photo.offsetLeft, y: a.photo.offsetTop, w: a.photo.offsetWidth, h: a.photo.offsetHeight };
+    for (const a of ARTS) if (a.fixed) a.box = layoutBox(a.photo);
   }
 
   /* ---------- start: fetch three.js, paint, build, then take over the frames ---------- */
@@ -5067,7 +5145,7 @@ const Museum = (() => {
         bakeEnv(pmg, 'lux', { x: 0, y: 2.4, z: -16 }, .5); mark('env lux'); await pause();
         bakeEnv(pmg, 'mtl', { x: MTL.X, y: 2.4, z: -25 }, 5); mark('env mtl');
         pmg.dispose();
-      } else { ENV.lux = ENV.mtl = ENV.base; ENVK.lux = .75; ENVK.mtl = .6; }   // phones: the neutral studio light everywhere, no time spent baking
+      } else { ENV.lux = ENV.mtl = ENV.base; ENVK.lux = .3; ENVK.mtl = .26; }   // phones: the neutral studio light everywhere, no time spent baking
       ENV.cabin = ENV.base;   // the cabin keeps the neutral studio light: white panels, soft and even
       placeNow = '';
       cur = pose(P); setPlace(cur.place); applyPose(cur);
