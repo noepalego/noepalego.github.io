@@ -535,6 +535,8 @@ mark.hl{color:var(--paper);background:linear-gradient(transparent 58%,rgba(255,1
 .atlas-box .atlas{position:absolute;inset:0}
 .museum{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:2;pointer-events:none}
 .museum-veil{position:absolute;inset:0;z-index:2;background:#020308;opacity:0;pointer-events:none}
+.museum-vig{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(125% 100% at 50% 46%,rgba(2,4,10,0) 52%,rgba(2,4,10,.2) 78%,rgba(2,4,10,.5) 100%)}
+html.reduced .museum-vig{display:none}
 .m3d .stage{background:#04060c}
 .m3d .map,.m3d .embers{display:none}
 .m3d .world{will-change:auto}
@@ -546,15 +548,19 @@ html.m3d:not(.tap) .stop .photo{height:min(58vh,560px);align-self:center}
 .m3d .photo::after{background:radial-gradient(140% 110% at 50% -15%,rgba(255,236,205,.1),rgba(8,18,38,0) 48%,rgba(8,18,38,.3))}
 .m3d .photo:not(.split)::before{display:none}
 .m3d .stop .story{padding:clamp(18px,2.1vw,30px);border-radius:20px;background:linear-gradient(160deg,rgba(9,18,38,.8),rgba(5,10,22,.7));border:1px solid rgba(237,240,234,.13);box-shadow:0 30px 80px -34px rgba(0,0,0,.7)}
-html.m3d:not(.tap) .stop .story{background:linear-gradient(160deg,rgba(9,18,38,.66),rgba(5,10,22,.56));-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
+html.m3d:not(.tap) .stop .story{background:linear-gradient(160deg,rgba(9,18,38,.8),rgba(5,10,22,.72));-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}
 .m3d .title-scene>:not(.hint){text-shadow:0 2px 24px rgba(2,5,12,.85)}
+.m3d .title-scene::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(62% 46% at 50% 44%,rgba(3,6,14,.62),rgba(3,6,14,.28) 58%,rgba(3,6,14,0) 82%);opacity:0;transition:opacity .6s}
+.m3d .title-scene.on::before{opacity:1}
 .m3d .flight{background:none}
 .m3d .atlas-box{inset:auto;left:0;top:0;width:520px;height:346px;z-index:1;transform-origin:0 0;visibility:hidden;background:#0d2c52}
 .m3d .lens{z-index:4}
+.m3d .nav::before{content:"";position:absolute;left:0;right:0;top:0;height:calc(100% + 34px);z-index:-1;pointer-events:none;background:linear-gradient(rgba(2,5,12,.55),rgba(2,5,12,.22) 60%,rgba(2,5,12,0))}
 .m3d .plate{z-index:5}
 .m3d .ink{z-index:6}
 .m3d .lens.ringed .name .o,.m3d.intro-done .name .o{border:.13em solid var(--fire);border-radius:50%;box-shadow:0 0 .3em rgba(255,107,44,.45)}
 .m3d .lens .name{text-shadow:0 4px 40px rgba(2,5,12,.8)}
+.m3d.intro-done .lens::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(70% 62% at 50% 50%,rgba(3,6,14,.66),rgba(3,6,14,.34) 60%,rgba(3,6,14,0) 88%)}
 html.m3d:not(.intro-done) .lens .name{font-size:calc(var(--name-size) * .74)}   /* on the doors, the name fits between their edges */
 .m3d .num{display:none}
 /* the airports, like a film's location titles */
@@ -568,6 +574,7 @@ html.m3d:not(.intro-done) .lens .name{font-size:calc(var(--name-size) * .74)}   
 .opening i{width:9px;height:9px;border-radius:50%;background:var(--fire);animation:opening 1s ease-in-out infinite alternate}
 @keyframes opening{to{transform:scale(.4);opacity:.4}}
 html.loading .opening{display:flex}
+.opening::after{content:"";position:absolute;left:50%;top:calc(100% + 16px);width:168px;height:2px;margin-left:-84px;border-radius:2px;background:linear-gradient(90deg,var(--fire) calc(var(--p,0) * 100%),rgba(237,240,234,.14) 0);transition:background .3s}
 html.reduced .museum,html.reduced .museum-veil{display:none}
 html.reduced.m3d .scene .photo,html.reduced.m3d .atlas-box{visibility:visible!important;transform:none!important}
 html.loading .intro-ui{opacity:0}
@@ -3408,7 +3415,7 @@ addEventListener('hashchange', () => { const P = HASHES[location.hash.slice(1)];
    ========================================================================== */
 const Museum = (() => {
   const api = { on: false };
-  let T = null, R = null, S = null, CAM = null, canvas = null, veil = null;
+  let T = null, R = null, S = null, CAM = null, canvas = null, veil = null, vig = null, RECT = false;
   let LOW = false, VW = 1, VH = 1, FOV = 50, P = 0, clock = 0, cur = null, placeNow = '';
   const EYE = 1.62, SEAT = 1.15, ART_H = 1.9, D2R = Math.PI / 180;
   const NZ = makeNoise(97), NZ2 = makeNoise(211), NZ3 = makeNoise(353), NZ4 = makeNoise(419);
@@ -3452,6 +3459,145 @@ const Museum = (() => {
     box(parent, mat, op[0], op[2], Z - t / 2, op[1], h, Z + t / 2);
   }
   const wallX = (parent, mat, X, z0, z1, h, t) => box(parent, mat, X - t / 2, 0, Math.min(z0, z1), X + t / 2, h, Math.max(z0, z1));
+
+  /* ---------- static pieces (moldings, fixtures, legs): merged by material, so many pieces cost few draw calls ---------- */
+  let BATCH = null;
+  function batchStart(parent) { BATCH = { parent, by: new Map() }; }
+  function addB(mat, g, parent) {
+    if (!BATCH) { mesh(g, mat, 0, 0, 0, parent); return g; }
+    const L = BATCH.by.get(mat); if (L) L.push(g); else BATCH.by.set(mat, [g]); return g;
+  }
+  /* a box in the batch, by its corners (like box) */
+  function bx(mat, x0, y0, z0, x1, y1, z1, tile = 1) {
+    const g = boxGeo(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0), tile);
+    g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return addB(mat, g);
+  }
+  /* any geometry in the batch, placed by position, rotation (Euler, YXZ) and scale */
+  const _m4 = () => new T.Matrix4();
+  function gx(mat, g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    g.applyMatrix4(_m4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')), new T.Vector3(1, 1, 1)));
+    return addB(mat, g);
+  }
+  function mergeGeos(list) {
+    const parts = list.map(g => g.index ? g.toNonIndexed() : g);
+    let n = 0; for (const g of parts) n += g.attributes.position.count;
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    let o = 0;
+    for (const g of parts) {
+      const c = g.attributes.position.count;
+      pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
+      if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+      o += c;
+    }
+    for (const g of list) g.dispose(); for (const g of parts) g.dispose();
+    const out = new T.BufferGeometry();
+    out.setAttribute('position', new T.BufferAttribute(pos, 3)); out.setAttribute('normal', new T.BufferAttribute(nor, 3)); out.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    out.computeBoundingSphere(); return out;
+  }
+  function batchEnd() {
+    const B = BATCH; BATCH = null; if (!B) return;
+    for (const [mat, list] of B.by) { const m = new T.Mesh(mergeGeos(list), mat); m.matrixAutoUpdate = false; B.parent.add(m); }
+  }
+
+  /* ---------- soft shadows where surfaces meet, and reflections in the floors ----------
+     Each room is a box: its walls, floor and ceiling darken softly toward the edges where
+     they meet (a cheap ambient occlusion, worked out in the shader from the world position).
+     The polished floors reflect the room: the scene is drawn once more, mirrored under the
+     floor (y = 0), into a small texture the floor samples, blurred by its roughness. */
+  const ROOMS = {}, AOU = {}, MIR = { on: false, tex: { value: null }, m: { value: null }, floors: [], mats: [] };
+  function roomBox(place, x0, x1, z0, z1, h, k = .5, r = .9) { (ROOMS[place] = ROOMS[place] || []).push([Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1), h, k, r]); }
+  function roomsFor(place) {
+    const L = ROOMS[place] || [];
+    for (let i = 0; i < 8; i++) {
+      const r = L[i];
+      if (r) { AOU.A.value[i].set(r[0], r[1], r[2], r[3]); AOU.B.value[i].set(0, r[4], r[5], r[6]); }
+      else { AOU.A.value[i].set(1, -1, 1, -1); AOU.B.value[i].set(0, 0, 0, 1); }
+    }
+  }
+  const GL_AO = [
+    'uniform vec4 uRoomA[8], uRoomB[8];',
+    'varying vec3 vWp, vWn;',
+    'float aoE(float d, float r) { float t = clamp(d / r, 0.0, 1.0); return t * (2.0 - t); }',
+    'float roomAO(vec3 p, vec3 n) {',
+    '  vec3 q = p + n * .02;',
+    '  for (int i = 0; i < 8; i++) {',
+    '    vec4 a = uRoomA[i], b = uRoomB[i];',
+    '    if (q.x > a.x && q.x < a.y && q.z > a.z && q.z < a.w && q.y > -.05 && q.y < b.y + .05) {',
+    '      vec3 w = 1.0 - abs(n); float r = b.w;',
+    '      float e = mix(1.0, aoE(q.x - a.x, r) * aoE(a.y - q.x, r), w.x)',
+    '              * mix(1.0, aoE(q.y, r * .8) * aoE(b.y - q.y, r * 1.6), w.y)',
+    '              * mix(1.0, aoE(q.z - a.z, r) * aoE(a.w - q.z, r), w.z);',
+    '      return mix(1.0 - b.z, 1.0, e);',
+    '    }',
+    '  }',
+    '  return 1.0;',
+    '}',
+    'float aoSpec(float nv, float ao, float rg) { return clamp(pow(nv + ao, exp2(-16.0 * rg - 1.0)) - 1.0 + ao, 0.0, 1.0); }'
+  ].join('\n');
+  const GL_AO_V = [
+    '{ vec4 wp4 = vec4(transformed, 1.0); vec3 wn3 = objectNormal;',
+    '#ifdef USE_INSTANCING',
+    '  wp4 = instanceMatrix * wp4; wn3 = mat3(instanceMatrix) * wn3;',
+    '#endif',
+    '  vWp = (modelMatrix * wp4).xyz; vWn = normalize(mat3(modelMatrix) * wn3); }'
+  ].join('\n');
+  const GL_AO_F = [
+    'float ambientOcclusion = roomAO(vWp, normalize(vWn));',
+    'reflectedLight.indirectDiffuse *= ambientOcclusion;',
+    'reflectedLight.directDiffuse *= mix(1.0, ambientOcclusion, .6);',
+    'reflectedLight.indirectSpecular *= aoSpec(saturate(dot(geometryNormal, geometryViewDir)), ambientOcclusion, roughnessFactor);'
+  ].join('\n');
+  const GL_MIR_F = [
+    '{ vec2 mu = vMir.xy / vMir.w; float rg = roughnessFactor; float bl = uMirB + rg * 3.0;',
+    '  vec2 o = vec2(.0032, .0024) * (1.0 + rg * 3.0);',
+    '  vec3 rc = texture2D(tMir, mu, bl).rgb * .36 + (texture2D(tMir, mu + o, bl).rgb + texture2D(tMir, mu - o, bl).rgb + texture2D(tMir, mu + vec2(-o.y, o.x), bl).rgb + texture2D(tMir, mu + vec2(o.y, -o.x), bl).rgb) * .16;',
+    '  float fr = .07 + .93 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 4.0);',
+    '  outgoingLight += rc * uMir * fr * (1.0 - .8 * rg) * mix(1.0, ambientOcclusion, .5); }'
+  ].join('\n');
+  /* a lit material that takes the soft corners (and, with o.mirror, the floor's reflection) */
+  function look(m, o = {}) {
+    const mir = LOW ? 0 : o.mirror || 0;
+    if (mir) { m.userData.mir = { value: mir }; m.userData.mir0 = mir; MIR.mats.push(m); }
+    m.onBeforeCompile = sh => {
+      sh.uniforms.uRoomA = AOU.A; sh.uniforms.uRoomB = AOU.B;
+      if (mir) { sh.uniforms.tMir = MIR.tex; sh.uniforms.uMirM = MIR.m; sh.uniforms.uMir = m.userData.mir; sh.uniforms.uMirB = { value: o.blur == null ? 1.5 : o.blur }; }
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn;' + (mir ? '\nuniform mat4 uMirM; varying vec4 vMir;' : ''))
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + GL_AO_V + (mir ? '\nvMir = uMirM * vec4(vWp, 1.0);' : ''));
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\n' + GL_AO + (mir ? '\nuniform sampler2D tMir; uniform float uMir, uMirB; varying vec4 vMir;' : ''))
+        .replace('#include <aomap_fragment>', GL_AO_F)
+        .replace('#include <opaque_fragment>', (mir ? GL_MIR_F : '') + '\n#include <opaque_fragment>');
+    };
+    m.customProgramCacheKey = () => mir ? 'np-ao-mir' : 'np-ao';
+    return m;
+  }
+  /* the mirrored view: a camera under the floor, with its near plane on the floor (oblique clipping) */
+  function mirrorPass() {
+    const c = CAM, mc = MIR.cam, V = MIR.v;
+    V.cp.setFromMatrixPosition(c.matrixWorld);
+    if (V.cp.y <= .03) return;
+    V.rot.extractRotation(c.matrixWorld);
+    V.look.set(0, 0, -1).applyMatrix4(V.rot).add(V.cp);
+    mc.position.set(V.cp.x, -V.cp.y, V.cp.z);
+    V.tgt.set(V.look.x, -V.look.y, V.look.z);
+    mc.up.set(0, 1, 0).applyMatrix4(V.rot); mc.up.y = -mc.up.y;
+    mc.lookAt(V.tgt); mc.far = c.far; mc.updateMatrixWorld();
+    mc.projectionMatrix.copy(c.projectionMatrix);
+    MIR.m.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
+    V.plane.normal.set(0, 1, 0); V.plane.constant = 0; V.plane.applyMatrix4(mc.matrixWorldInverse);
+    const cl = V.clip.set(V.plane.normal.x, V.plane.normal.y, V.plane.normal.z, V.plane.constant), pm = mc.projectionMatrix.elements;
+    V.q.set((Math.sign(cl.x) + pm[8]) / pm[0], (Math.sign(cl.y) + pm[9]) / pm[5], -1, (1 + pm[10]) / pm[14]);
+    cl.multiplyScalar(2 / cl.dot(V.q));
+    pm[2] = cl.x; pm[6] = cl.y; pm[10] = cl.z + 1 - .003; pm[14] = cl.w;
+    mc.projectionMatrixInverse.copy(mc.projectionMatrix).invert();
+    const swapped = [];
+    for (const f of MIR.floors) f.visible = false;
+    for (const a of ARTS) if (a.place === placeNow && a.quad.material === PUNCH) { a.quad.material = a.proxy; swapped.push(a); }
+    R.setRenderTarget(MIR.rt); R.clear(); R.render(S, mc); R.setRenderTarget(null);
+    for (const f of MIR.floors) f.visible = true;
+    for (const a of swapped) a.quad.material = PUNCH;
+  }
 
   /* ---------- the camera path ---------- */
   function K(Pv, place, x, y, z, yaw, pitch = 0, o) {
@@ -3530,19 +3676,21 @@ const Museum = (() => {
   /* the frame, the mat, and the hole the photo shows through */
   function hang(a) {
     const g = a.group, mat = .055, fw = a.look.frameW || .045, fd = .045, W = a.ww, H = a.hw;
-    for (let i = g.children.length - 1; i >= 0; i--) if (g.children[i] !== a.quad) { const c = g.children[i]; g.remove(c); if (c.geometry) c.geometry.dispose(); }
+    for (let i = g.children.length - 1; i >= 0; i--) if (g.children[i] !== a.quad) { const c = g.children[i]; g.remove(c); c.traverse(q => { if (q.geometry) q.geometry.dispose(); }); }
     const o = g.parent ? g.parent.position : { x: 0, y: 0, z: 0 };
     g.position.set(a.A.x - o.x, a.A.y - o.y, a.A.z - o.z); g.rotation.set(0, Math.atan2(a.n.x, a.n.z), 0);
     const mFrame = a.look.frame || FRAME_BLACK, mMat = MAT_WHITE;
     const OW = W + 2 * (mat + fw), OH = H + 2 * (mat + fw);
     mesh(new T.BoxGeometry(W + 2 * mat, H + 2 * mat, .012), mMat, 0, 0, .012, g);                  // the mat
-    mesh(new T.BoxGeometry(OW, fw, fd), mFrame, 0, (OH - fw) / 2, fd / 2, g);                       // the frame
-    mesh(new T.BoxGeometry(OW, fw, fd), mFrame, 0, -(OH - fw) / 2, fd / 2, g);
-    mesh(new T.BoxGeometry(fw, OH - 2 * fw, fd), mFrame, (OW - fw) / 2, 0, fd / 2, g);
-    mesh(new T.BoxGeometry(fw, OH - 2 * fw, fd), mFrame, -(OW - fw) / 2, 0, fd / 2, g);
+    mesh(frameGeo(W + 2 * mat, H + 2 * mat, fw, fd, mFrame.userData.profile), mFrame, 0, 0, 0, g);   // the frame, molded
     const sh = mesh(new T.PlaneGeometry(OW * 1.18, OH * 1.22), SHADOW, .02, -.05, .002, g); sh.renderOrder = -1; // a soft shadow on the wall
     a.quad.scale.set(W - .006, H - .006, 1); a.quad.position.set(0, 0, .0195);
     if (a.label) { const l = mesh(new T.PlaneGeometry(.2, .13), a.label, OW / 2 + .2, -H / 2 + .25, .006, g); l.userData.label = true; }
+    /* its light: a spot on a stem from the ceiling, aimed at it, and the faint cone of its beam */
+    const lift = (a.ceil || 4.6) - .25, roof = a.roof || lift + .3;
+    const Fp = new T.Vector3(0, lift - a.A.y, 2.1), Tp = new T.Vector3(0, -.15, 0);
+    fixture(g, Fp, Tp, roof - a.A.y, a.look.lamp);
+    if (!LOW) beam(g, Fp.clone().add(new T.Vector3(0, -.08, -.08)), Tp, Math.max(W, H) * .58 + .3);
     const c = [[-W / 2, H / 2], [W / 2, H / 2], [W / 2, -H / 2], [-W / 2, -H / 2]];
     a.corners = c.map(([x, y]) => new T.Vector3(a.A.x + a.rx * x + a.n.x * .0195, a.A.y + y, a.A.z + a.rz * x + a.n.z * .0195));
     fitProxy(a);
@@ -3565,7 +3713,7 @@ const Museum = (() => {
   function placePhotos(o) {
     for (const a of ARTS) {
       let css = '';
-      let show = !!(a.corners && a.box && a.place === o.place && Math.abs(P - a.k) < a.span);
+      let show = !api.noHoles && !!(a.corners && a.box && a.place === o.place && Math.abs(P - a.k) < a.span);   // (noHoles: a debug view with the 3D copies)
       if (show) {
         const q = [];
         for (const c of a.corners) {
@@ -3586,11 +3734,23 @@ const Museum = (() => {
     LIT.hemi = new T.HemisphereLight(0x9fb2d8, 0x20160e, .5); S.add(LIT.hemi);
     LIT.spots = [];
     for (let i = 0; i < 3; i++) {
-      const s = new T.SpotLight(0xffe0bd, 0, 16, .5, .72, 1.5);
+      const s = new T.SpotLight(0xffe0bd, 0, 16, .5, .92, 1.6);
       s.target = new T.Object3D(); S.add(s, s.target); LIT.spots.push(s);
     }
     LIT.warm = new T.PointLight(0xffb870, 0, 40, 1.6); S.add(LIT.warm);
     LIT.moon = new T.DirectionalLight(0xa9bfff, 0); LIT.moon.position.set(-30, 40, 30); S.add(LIT.moon, LIT.moon.target);
+    /* the soft light of the laylights (and, in Montréal, of the light slots): area lights */
+    LIT.rects = [];
+    if (RECT) for (let i = 0; i < 3; i++) { const r = new T.RectAreaLight(0xfff1dc, 0, 1, 1); r.rotation.x = -Math.PI / 2; S.add(r); LIT.rects.push(r); }
+  }
+  /* the area lights over the rooms of a place: each a soft panel of light facing down */
+  function rects(list, k, col = 0xfff1dc) {
+    for (let i = 0; i < LIT.rects.length; i++) {
+      const r = LIT.rects[i], L = list[i];
+      if (!L) { r.intensity = 0; continue; }
+      r.width = L.w * (L.sw || 1); r.height = L.d * (L.sd || 1); r.position.set(L.x, L.y, L.z); r.intensity = (L.k || 1) * k; r.color.set(L.col || col);
+      r.rotation.set(L.up ? Math.PI / 2 : -Math.PI / 2, 0, 0);
+    }
   }
   /* aim a spot from the ceiling at a point, with a cone that covers r meters around it */
   function aim(s, from, to, r, cd) {
@@ -3599,12 +3759,14 @@ const Museum = (() => {
     s.angle = clamp(Math.atan(r / d) * 1.25, .12, .9); s.intensity = cd; s.distance = d * 2.4;
   }
   function spotOn(s, a, cd = 42) {
+    if (!a || !a.A) return;   // not hung yet (a page with no size)
     const lift = (a.ceil || 4.6) - .25;
     aim(s, { x: a.A.x + a.n.x * 2.1, y: lift, z: a.A.z + a.n.z * 2.1 }, { x: a.A.x, y: a.A.y - .15, z: a.A.z }, Math.max(a.ww, a.hw) * .66 + .6, cd * 4);
   }
   const LIGHTING = {};   // per place: fn(pose) sets the rig
   function light(o) {
     for (const s of LIT.spots) s.intensity = 0;
+    for (const r of LIT.rects) r.intensity = 0;
     LIT.warm.intensity = 0; LIT.moon.intensity = 0;
     (LIGHTING[o.place] || (() => {}))(o);
   }
@@ -3615,6 +3777,22 @@ const Museum = (() => {
     placeNow = p;
     for (const k in G) G[k].visible = k === p || (G[k].userData.with === p);
     if (SKY[p]) SKY[p]();
+    roomsFor(p);
+    if (ENV[p]) { S.environment = ENV[p]; S.environmentIntensity = ENVK[p] || 1; }
+  }
+  const ENV = {}, ENVK = { lux: 1, mtl: 1, cabin: .9 };
+  /* each place lights itself: its own room, rendered into an environment map, gives the soft fill light and the reflections */
+  function bakeEnv(pm, place, at, Pv) {
+    const keepP = P;
+    P = Pv; const o = pose(Pv); placeNow = ''; setPlace(place); applyPose(o); light(o);
+    for (const m of MIR.mats) m.userData.mir.value = 0;
+    for (const a of ARTS) { a.quad.material = a.proxy; a.shown = null; }
+    S.position.set(-at.x, -at.y, -at.z); S.updateMatrixWorld(true);
+    const rt = pm.fromScene(S, .035, .05, 300);
+    S.position.set(0, 0, 0); S.updateMatrixWorld(true);
+    for (const m of MIR.mats) m.userData.mir.value = m.userData.mir0;
+    P = keepP;
+    ENV[place] = rt.texture;
   }
   const SKY = {};
   let lastT = 0, needs = true;
@@ -3630,6 +3808,7 @@ const Museum = (() => {
     placePhotos(o);
     const v = veilAt(P);
     veil.style.opacity = v > .002 ? v.toFixed(3) : '0';
+    if (MIR.on && placeNow !== 'cabin' && v < .985) mirrorPass();
     R.render(S, CAM);
   }
 
@@ -3776,6 +3955,83 @@ const Museum = (() => {
     }, true);
     TX.polished = toTex(col, true, 1 / tileM); TX.polishedR = toTex(rough, false, 1 / tileM);
   }
+  /* herringbone oak (planks 9 x 54 cm, laid at 45 degrees), varnished: color and roughness.
+     The planks are worked out in a "staircase" frame turned by 45 degrees; the pattern
+     repeats every 6 x 1.414 plank widths, and the texture holds three repeats each way. */
+  function texHerring() {
+    const n = 6, PW = .09, reps = 3, TW = n * Math.SQRT2 * reps, tileM = TW * PW, P2 = 2 * n * reps, R2 = Math.SQRT1_2;
+    const S = LOW ? 768 : 1024, gs = 256, gr = field(gs, NZ3, 4, 3), gr2 = field(gs, NZ4, 9, 2);
+    const [col, rough] = paint(S, S, (x, y, o) => {
+      const X = (x + .5) / S * TW, Y = (y + .5) / S * TW, a = (X + Y) * R2, b = (Y - X) * R2;
+      const cx = Math.floor(a), cy = Math.floor(b), m = Math.floor((cx - cy + n) / (2 * n)), xl = cx - 2 * n * m, al = a - 2 * n * m;
+      const H = xl - cy >= 0, k = H ? cy : xl;
+      const u = H ? al - k : b - (k + 1), v = H ? b - k : al - k;          // along and across the plank, in plank widths
+      const A0 = k + 2 * n * m, B0 = H ? k : k + 1;                        // the plank's corner: its seed, the same on every repeat
+      const s = (((A0 + B0) % P2) + P2) % P2, d = (((A0 - B0) % P2) + P2) % P2;
+      const h1 = hash(s * 3 + (H ? 1 : 2), d + 101), h2 = hash(d * 5 + 11, s + 3), seed = h2 * 400;
+      const g1 = samp(gr, gs, u * 3 + seed, v * 55 + seed * .5), g2 = samp(gr2, gs, u * 12 + seed, v * 8);
+      let kk = (.78 + h1 * .36) * (1 + g1 * .32 + g2 * .1) * (H ? 1.09 : .88);
+      const e = Math.min(v, 1 - v, u, n - u), gap = e < .035;
+      if (gap) kk *= .32; else if (e < .09) kk *= .84 + (e - .035) / .055 * .16;
+      o[0] = 112 * kk; o[1] = 69 * kk; o[2] = 36 * kk;
+      o[3] = gap ? 235 : clamp(78 + g1 * 46 + h1 * 30, 34, 170);
+    }, true);
+    TX.herr = toTex(col, true, 1 / tileM); TX.herrR = toTex(rough, false, 1 / tileM);
+  }
+  /* silk on the walls: a deep blue in wide and narrow stripes of two sheens */
+  function texSilk() {
+    const S = LOW ? 256 : 512, tileM = .9, s = 128, f = field(s, NZ, 22, 3), f2 = field(s, NZ2, 90, 1);
+    const [col, rough] = paint(S, S, (x, y, o) => {
+      const band = (x / S * 6) % 1, wide = band < .62, edge = Math.abs(band - .62) < .014 || band < .014;
+      const n1 = samp(f, s, x / S * s, y / S * s), n2 = samp(f2, s, x / S * s, y / S * s * .25);
+      let k = (wide ? 1 : .93) * (1 + n1 * .06 + n2 * .05); if (edge) k *= .97;
+      o[0] = 31 * k; o[1] = 52 * k; o[2] = 90 * k; o[3] = wide ? 165 + n2 * 25 : 195;
+    }, true);
+    TX.silk = toTex(col, true, 1 / tileM); TX.silkR = toTex(rough, false, 1 / tileM);
+  }
+  /* white marble with soft grey veins */
+  function texMarble() {
+    const S = LOW ? 256 : 512, s = 128, f = field(s, NZ3, 3, 5), f2 = field(s, NZ, 9, 3);
+    const c = paint(S, S, (x, y, o) => {
+      const u = x / S * s, v = y / S * s, n = samp(f, s, u, v), n2 = samp(f2, s, u, v);
+      const vein = Math.pow(1 - Math.abs(Math.sin((x / S * 2 + y / S + n * 1.7) * Math.PI)), 10) + .4 * Math.pow(1 - Math.abs(Math.sin((x / S - y / S * 2 + n2 * 2.2) * Math.PI * 2)), 18);
+      const k = 1 - vein * .2 - n2 * .045;
+      o[0] = 236 * k; o[1] = 233 * k; o[2] = 226 * k;
+    });
+    TX.marble = toTex(c, true, 1 / .9);
+  }
+  /* the glass of a laylight: frosted, lit from above, a touch brighter in the middle */
+  function texLay() {
+    const c = cnv(256), g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 10, 128, 128, 210);
+    gr.addColorStop(0, '#fffaf0'); gr.addColorStop(.7, '#efe6d6'); gr.addColorStop(1, '#d8ccb8');
+    g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+    const t = toTex(c); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t;
+  }
+  /* a soft round shadow, for what stands on the floor */
+  function texBlob() {
+    const c = cnv(128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(0,0,0,.85)'); gr.addColorStop(.45, 'rgba(0,0,0,.5)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128); TX.blob = toTex(c); TX.blob.wrapS = TX.blob.wrapT = T.ClampToEdgeWrapping;
+  }
+  /* the departures board by the gate */
+  function texBoard() {
+    const W = 1024, H = 520, c = cnv(W, H), g = c.getContext('2d');
+    g.fillStyle = '#080b12'; g.fillRect(0, 0, W, H);
+    const F = (w, s) => w + ' ' + s + 'px Archivo, system-ui, sans-serif';
+    g.font = F(820, 46); g.fillStyle = '#ffc15e'; g.fillText('DEPARTURES', 38, 70);
+    const dw = g.measureText('DEPARTURES').width; g.font = F(600, 30); g.fillStyle = '#7f93b5'; g.fillText('DÉPARTS', 38 + dw + 22, 70);
+    g.font = F(650, 22); g.fillStyle = '#6f82a3';
+    const cols = [38, 160, 330, 720, 820];
+    ['TIME', 'FLIGHT', 'DESTINATION', 'GATE', 'STATUS'].forEach((t, i) => g.fillText(t, cols[i], 122));
+    const rows = [['12:20', 'NP 101', 'PARIS', '3', 'DEPARTED', '#6f82a3'], ['12:45', 'NP 233', 'LISBON', '5', 'DEPARTED', '#6f82a3'], ['13:05', 'NP 2025', 'MONTRÉAL', '7', 'BOARDING', '#7ee2a8'], ['13:40', 'NP 417', 'BERLIN', '2', 'ON TIME', '#e9edf5'], ['14:10', 'NP 588', 'PORTO', '4', 'ON TIME', '#e9edf5']];
+    rows.forEach((r, j) => {
+      const y = 176 + j * 66, hot = j === 2;
+      g.fillStyle = hot ? 'rgba(255,193,94,.12)' : j % 2 ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,0)'; g.fillRect(24, y - 44, W - 48, 60);
+      for (let i = 0; i < 4; i++) { g.font = F(hot ? 760 : 640, 34); g.fillStyle = hot ? '#ffffff' : '#c9d3e4'; g.fillText(r[i], cols[i], y); }
+      g.font = F(760, 30); g.fillStyle = r[5]; g.fillText(r[4], cols[4] - 6, y);
+    });
+    const t = toTex(c); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t;
+  }
   /* soft light: a round glow, and a soft-edged shadow */
   function texGlow() {
     const c = cnv(128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -3841,7 +4097,7 @@ const Museum = (() => {
     const s = new T.Mesh(new T.SphereGeometry(radius, 32, 16), m); s.renderOrder = -10; s.frustumCulled = false; return s;
   }
   function glow(parent, color, size, x, y, z, opacity = 1) {
-    const s = new T.Sprite(new T.SpriteMaterial({ map: TX.glow, color, transparent: true, opacity, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
+    const s = new T.Sprite(new T.SpriteMaterial(Object.assign({ map: TX.glow, color, transparent: true, opacity, depthWrite: false, fog: false }, ADD)));
     s.scale.set(size, size, 1); s.position.set(x, y, z); parent.add(s); return s;
   }
 
@@ -3860,7 +4116,7 @@ const Museum = (() => {
   const centroid = p => p.reduce((c, q) => [c[0] + q[0] / p.length, c[1] + q[1] / p.length], [0, 0]);
   function buildDoors(g) {
     const { w, h, t } = DOOR, rand = mulberry32(9);
-    const mat = std({ map: TX.door, bumpMap: TX.doorB, bumpScale: 2.5, roughness: .48, metalness: 0 });
+    const mat = std({ map: TX.door, bumpMap: TX.doorB, bumpScale: 2.5, roughness: .56, metalness: 0, color: 0xd9cbc0 });
     const brass = std({ color: 0xc8994e, metalness: 1, roughness: .32 });
     for (const sideX of [-1, 1]) {
       const hinge = new T.Group(); hinge.position.set(sideX * w, 0, DOOR.z); g.add(hinge);
@@ -3925,20 +4181,66 @@ const Museum = (() => {
   }
 
   /* ---------- Luxembourg: the façade, the hall, two rooms, a gate ---------- */
-  let MAT_WHITE, FRAME_BLACK, FRAME_GILT, SHADOW;
+  let MAT_WHITE, FRAME_BLACK, FRAME_GILT, SHADOW, BLOB, BEAM, LAMP_BLACK, LAMP_BRASS, LAMP_LENS, ADD, ADD1;
+  const HALL = [], LAYS = [];
+  /* moldings run along a wall: X walls stand across x, Z walls across z; s is the side the room is on */
+  const runX = (m, X, s, za, zb, y0, y1, d) => bx(m, s > 0 ? X : X - d, y0, Math.min(za, zb), s > 0 ? X + d : X, y1, Math.max(za, zb));
+  const runZ = (m, Z, s, xa, xb, y0, y1, d) => bx(m, Math.min(xa, xb), y0, s > 0 ? Z : Z - d, Math.max(xa, xb), y1, s > 0 ? Z + d : Z);
+  function moldX(m, X, s, za, zb, rows) { for (const [y0, y1, d] of rows) runX(m, X, s, za, zb, y0, y1, d); }
+  function moldZ(m, Z, s, xa, xb, rows) { for (const [y0, y1, d] of rows) runZ(m, Z, s, xa, xb, y0, y1, d); }
+  /* the parts of [a, b] left between the cuts */
+  function segs(a, b, cuts) {
+    const lo = Math.min(a, b), hi = Math.max(a, b), out = []; let s = lo;
+    for (const [c0, c1] of cuts.slice().sort((p, q) => p[0] - q[0])) { if (c0 > s) out.push([s, Math.min(c0, hi)]); s = Math.max(s, c1); }
+    if (s < hi) out.push([s, hi]); return out;
+  }
+  const SKIRT = [[0, .19, .026], [.19, .225, .038]];
+  const CORNICE = h => [[h - .66, h - .56, .045], [h - .56, h - .36, .11], [h - .36, h - .16, .19], [h - .16, h, .3]];
+  /* a door casing on a wall face: jambs on plinth blocks, a head, a cornice above */
+  function casing(m, Z, s, x0, x1, top, w = .32, d = .07) {
+    moldZ(m, Z, s, x0 - w, x0, [[0, top + w, d]]); moldZ(m, Z, s, x1, x1 + w, [[0, top + w, d]]);
+    moldZ(m, Z, s, x0, x1, [[top, top + w, d]]);
+    moldZ(m, Z, s, x0 - w - .03, x0, [[0, .34, d + .025]]); moldZ(m, Z, s, x1, x1 + w + .03, [[0, .34, d + .025]]);
+    moldZ(m, Z, s, x0 - w - .08, x1 + w + .08, [[top + w, top + w + .09, d + .05]]);
+    moldZ(m, Z, s, x0 - w - .16, x1 + w + .16, [[top + w + .09, top + w + .22, d + .12]]);
+  }
+  /* the inside of a doorway through a wall (from za to zb): lined, with a marble sill */
+  function reveal(m, mSill, za, zb, x0, x1, top) {
+    const a = Math.min(za, zb), b = Math.max(za, zb);
+    bx(m, x0, 0, a, x0 + .025, top, b); bx(m, x1 - .025, 0, a, x1, top, b); bx(m, x0, top - .025, a, x1, top, b);
+    bx(mSill, x0 - .04, 0, a - .03, x1 + .04, .012, b + .03);
+  }
+  /* a laylight: frosted glass in the ceiling, lit from above, its frame and glazing bars */
+  function laylight(g, mGlass, mFrame, mBar, x0, x1, za, zb, y, nx, nz) {
+    const z0 = Math.max(za, zb), z1 = Math.min(za, zb);
+    flat(g, mGlass, x0, z0, x1, z1, y - .004, false);
+    bx(mFrame, x0 - .34, y - .2, z1 - .34, x0, y, z0 + .34); bx(mFrame, x1, y - .2, z1 - .34, x1 + .34, y, z0 + .34);
+    bx(mFrame, x0, y - .2, z1 - .34, x1, y, z1); bx(mFrame, x0, y - .2, z0, x1, y, z0 + .34);
+    bx(mFrame, x0 - .52, y - .07, z1 - .52, x0 - .34, y, z0 + .52); bx(mFrame, x1 + .34, y - .07, z1 - .52, x1 + .52, y, z0 + .52);
+    bx(mFrame, x0 - .34, y - .07, z1 - .52, x1 + .34, y, z1 - .34); bx(mFrame, x0 - .34, y - .07, z0 + .34, x1 + .34, y, z0 + .52);
+    for (let i = 1; i < nx; i++) { const x = lerp(x0, x1, i / nx); bx(mBar, x - .028, y - .09, z1, x + .028, y - .004, z0); }
+    for (let i = 1; i < nz; i++) { const z = lerp(z1, z0, i / nz); bx(mBar, x0, y - .09, z - .028, x1, y - .004, z + .028); }
+    LAYS.push({ x: (x0 + x1) / 2, y: y - .02, z: (z0 + z1) / 2, w: x1 - x0, d: z0 - z1 });
+  }
+  /* a soft shadow on the floor, under what stands there */
+  function blob(parent, x, z, w, d, y = .004) { const m = mesh(new T.PlaneGeometry(w, d), BLOB, x, y, z, parent); m.rotation.x = -Math.PI / 2; m.renderOrder = -1; return m; }
+
   function buildLux() {
     const g = G.lux = new T.Group(); S.add(g);
-    const mPave = std({ map: TX.pave, roughnessMap: TX.paveR, roughness: 1, color: 0xffffff });
+    const mPave = look(std({ map: TX.pave, roughnessMap: TX.paveR, roughness: 1, color: 0xffffff, envMapIntensity: .35 }), { mirror: 1.2, blur: .5 });
     const mStone = std({ map: TX.stone, bumpMap: TX.stoneB, bumpScale: 2, roughness: .86 });
     const mStone2 = std({ map: TX.stone, roughness: .8, color: 0xe6dccb });
-    const mWall = std({ map: TX.navy, roughness: .93 });
-    const mWains = std({ color: 0x142542, roughness: .7 });
-    const mTrim = std({ color: 0xcdbf9f, roughness: .55 });
-    const mFloor = std({ map: TX.boards, roughnessMap: TX.boardsR, roughness: 1, envMapIntensity: 1.2 });
-    const mCeil = std({ color: 0x0b1428, roughness: .95 });
+    const mWall = look(std({ map: TX.silk, roughnessMap: TX.silkR, roughness: 1, envMapIntensity: .8 }));
+    const mDado = look(std({ color: 0x14223a, roughness: .45, envMapIntensity: .7 }));
+    const mTrim = look(std({ color: 0xd2c6ae, roughness: .46, envMapIntensity: .8 }));
+    const mFloor = look(std({ map: TX.herr, roughnessMap: TX.herrR, roughness: 1, envMapIntensity: .38 }), { mirror: .85, blur: 1 });
+    const mCeil = look(std({ color: 0xc3c9d2, roughness: .95, envMapIntensity: .4 }));
     const mDark = std({ color: 0x080d18, roughness: .9 });
+    const mMarble = look(std({ map: TX.marble, roughness: .26, envMapIntensity: 1 }));
+    const mBar = std({ color: 0x2b2722, roughness: .6, metalness: .3 });
+    const mGlass = basic({ map: texLay(), fog: false }); mGlass.color.setRGB(1.5, 1.44, 1.32);
     /* the square, the sky, the façade */
-    flat(g, mPave, -40, 0, 40, 46, 0, true);
+    MIR.floors.push(flat(g, mPave, -40, 0, 40, 46, 0, true));
     const sky = skyDome(320, 0x050a1c, 0x14254a, 0x2a2f44); g.add(sky);
     glow(g, 0xfff3d6, 26, -90, 120, 220, .9); glow(g, 0xdfe8ff, 6, -90, 120, 220);   // the moon
     const F = 0, Ft = .7, DW = DOOR.w, DH = DOOR.h;
@@ -3970,50 +4272,103 @@ const Museum = (() => {
       glow(g, 0xffc27a, 3.2, x, 4.45, 10, .8);
     }
     buildDoors(g);
-    /* the hall */
-    const z0 = F - Ft, HZ = -13, HH = 7.4, HW = 8;
-    flat(g, mFloor, -HW, z0, HW, HZ, 0, true, 1);
+
+    batchStart(g);
+    /* the hall: a laylight over a herringbone floor, silk on the walls above a paneled dado, pilasters */
+    const z0 = F - Ft, ZF = z0 - .02, HZ = -13, HH = 7.4, HW = 8;
+    roomBox('lux', -HW, HW, HZ, ZF, HH, .55, 1.25);
+    roomBox('lux', -5.6, 5.6, -25, -13.6, 5.6, .52, 1.05);
+    roomBox('lux', -5.6, 5.6, -37, -25.6, 5.6, .52, 1.05);
+    roomBox('lux', -1.05, 1.05, -45.6, -37.6, 2.4, .45, .45);
+    MIR.floors.push(flat(g, mFloor, -HW, z0, HW, HZ, 0, true));
     flat(g, mCeil, -HW, z0, HW, HZ, HH, false);
     wallX(g, mWall, -HW - .2, z0, HZ, HH, .4); wallX(g, mWall, HW + .2, z0, HZ, HH, .4);
-    box(g, mWall, -HW, 0, z0 - .02, -DW, HH, z0); box(g, mWall, DW, 0, z0 - .02, HW, HH, z0); box(g, mWall, -DW, DH, z0 - .02, DW, HH, z0);
+    box(g, mWall, -HW, 0, ZF, -DW, HH, z0); box(g, mWall, DW, 0, ZF, HW, HH, z0); box(g, mWall, -DW, DH, ZF, DW, HH, z0);
     wallZ(g, mWall, HZ - .3, -HW, HW, HH, .6, [-1.9, 1.9, 4.5]);
-    trims(g, mWains, mTrim, [[-HW, z0, -HW, HZ], [HW, z0, HW, HZ]], HH, true);
-    const lay = basic({ map: laylightTex(), color: 0xffffff }); flat(g, lay, -4.5, -2.5, 4.5, -10.5, HH - .01, false);
-    for (const [x, z, kind] of [[-3.9, -10.2, 0], [3.9, -10.2, 1]]) {   // two sculptures on plinths, either side of the way in
-      box(g, std({ color: 0xe9e4da, roughness: .62 }), x - .38, 0, z - .38, x + .38, 1.08, z + .38);
-      const sc = kind ? mesh(new T.SphereGeometry(.3, 48, 32), std({ color: 0xf2efe8, roughness: .22 }), x, 1.48, z, g)
-                      : mesh(new T.TorusKnotGeometry(.22, .075, 160, 18, 2, 3), std({ color: 0xb4793a, metalness: 1, roughness: .28 }), x, 1.42, z, g);
-      if (kind) sc.scale.set(.72, 1.18, .72);
-      HALL.push({ x, y: 1.4, z });
+    const DADO = [[.98, 1.03, .03], [1.03, 1.075, .046]];
+    const panelsX = (X, s, a, b) => { const np = Math.max(1, Math.round((b - a) / 1.35)), pw = (b - a) / np; for (let i = 0; i < np; i++) { const p0 = a + i * pw + .11, p1 = a + (i + 1) * pw - .11; runX(mTrim, X, s, p0, p1, .84, .87, .028); runX(mTrim, X, s, p0, p1, .36, .39, .028); runX(mTrim, X, s, p0, p0 + .03, .39, .84, .028); runX(mTrim, X, s, p1 - .03, p1, .39, .84, .028); } };
+    const panelsZ = (Z, s, a, b) => { const np = Math.max(1, Math.round((b - a) / 1.35)), pw = (b - a) / np; for (let i = 0; i < np; i++) { const p0 = a + i * pw + .11, p1 = a + (i + 1) * pw - .11; runZ(mTrim, Z, s, p0, p1, .84, .87, .028); runZ(mTrim, Z, s, p0, p1, .36, .39, .028); runZ(mTrim, Z, s, p0, p0 + .03, .39, .84, .028); runZ(mTrim, Z, s, p1 - .03, p1, .39, .84, .028); } };
+    const pilX = (X, s, c, h) => { runX(mTrim, X, s, c - .42, c + .42, 0, .32, .17); runX(mTrim, X, s, c - .38, c + .38, .32, .4, .14); runX(mTrim, X, s, c - .33, c + .33, .4, h - 1.0, .11); runX(mTrim, X, s, c - .38, c + .38, h - 1.0, h - .9, .14); runX(mTrim, X, s, c - .44, c + .44, h - .9, h - .66, .18); };
+    const pilZ = (Z, s, c, h) => { runZ(mTrim, Z, s, c - .42, c + .42, 0, .32, .17); runZ(mTrim, Z, s, c - .38, c + .38, .32, .4, .14); runZ(mTrim, Z, s, c - .33, c + .33, .4, h - 1.0, .11); runZ(mTrim, Z, s, c - .38, c + .38, h - 1.0, h - .9, .14); runZ(mTrim, Z, s, c - .44, c + .44, h - .9, h - .66, .18); };
+    const PIL = [-1.65, -4.35, -9.35, -12.05];
+    for (const [X, s] of [[-HW, 1], [HW, -1]]) {
+      for (const [a, b] of segs(HZ, ZF, PIL.map(c => [c - .42, c + .42]))) { moldX(mTrim, X, s, a, b, SKIRT); runX(mDado, X, s, a, b, .225, .98, .014); moldX(mTrim, X, s, a, b, DADO); panelsX(X, s, a, b); }
+      moldX(mTrim, X, s, HZ, ZF, CORNICE(HH));
+      for (const c of PIL) pilX(X, s, c, HH);
     }
-    bench(g, -6.9, -6.5, Math.PI / 2); bench(g, 6.9, -6.5, Math.PI / 2);
-    /* gallery A (stop 1) and gallery B (stop 2) */
-    room(g, mFloor, mWall, mCeil, mWains, mTrim, -13.6, -25, 5.6, 5.6, [-1.7, 1.7, 4.1]);
-    room(g, mFloor, mWall, mCeil, mWains, mTrim, -25.6, -37, 5.6, 5.6, null);
-    bench(g, 1.2, -19.6, 0); bench(g, -1.2, -31.6, 0);
+    for (const [Z, s, dw] of [[HZ, 1, 1.9], [ZF, -1, DW]]) {
+      const cut = dw + .36, pz = [-5.1, 5.1];
+      for (const [a, b] of segs(-HW, HW, [[-cut, cut], ...pz.map(c => [c - .42, c + .42])])) { moldZ(mTrim, Z, s, a, b, SKIRT); runZ(mDado, Z, s, a, b, .225, .98, .014); moldZ(mTrim, Z, s, a, b, DADO); panelsZ(Z, s, a, b); }
+      moldZ(mTrim, Z, s, -HW, HW, CORNICE(HH));
+      for (const c of pz) pilZ(Z, s, c, HH);
+    }
+    casing(mTrim, HZ, 1, -1.9, 1.9, 4.5); casing(mTrim, ZF, -1, -DW, DW, DH, .3);
+    laylight(g, mGlass, mTrim, mBar, -5, 5, -2.5, -11.2, HH, 8, 7);
+    for (const [x, z, kind] of [[-3.9, -10.2, 0], [3.9, -10.2, 1]]) {   // two sculptures on marble plinths, either side of the way in
+      bx(mMarble, x - .47, 0, z - .47, x + .47, .1, z + .47); bx(mMarble, x - .39, .1, z - .39, x + .39, .98, z + .39); bx(mMarble, x - .45, .98, z - .45, x + .45, 1.08, z + .45);
+      const sc = kind ? mesh(new T.SphereGeometry(.3, 48, 32), look(std({ map: TX.marble, roughness: .16, envMapIntensity: 1.1 })), x, 1.43, z, g)
+                      : mesh(new T.TorusKnotGeometry(.22, .075, 180, 20, 2, 3), std({ color: 0xb98a46, metalness: 1, roughness: .24 }), x, 1.42, z, g);
+      if (kind) sc.scale.set(.72, 1.18, .72);
+      blob(g, x, z, 1.7, 1.7);
+      HALL.push({ x, y: 1.35, z });
+    }
+    bench(g, -5.2, -6.85, Math.PI / 2, 'lux'); bench(g, 5.2, -6.85, Math.PI / 2, 'lux');
+    /* gallery A (stop 1) and gallery B (stop 2): silk walls, a picture rail, a laylight each */
+    const GAL = [[-13.6, -25, [-1.7, 1.7, 4.1], 1.9], [-25.6, -37, null, 1.7]];
+    for (const [za, zb, door, inW] of GAL) {
+      MIR.floors.push(flat(g, mFloor, -5.6, za, 5.6, zb, 0, true));
+      flat(g, mCeil, -5.6, za, 5.6, zb, 5.6, false);
+      wallX(g, mWall, -5.8, za, zb, 5.6, .4); wallX(g, mWall, 5.8, za, zb, 5.6, .4);
+      if (door) wallZ(g, mWall, zb - .3, -5.6, 5.6, 5.6, .6, door);
+      for (const [X, s] of [[-5.6, 1], [5.6, -1]]) { moldX(mTrim, X, s, za, zb, SKIRT); moldX(mTrim, X, s, za, zb, [[4.56, 4.6, .025], [4.6, 4.63, .035]]); moldX(mTrim, X, s, za, zb, CORNICE(5.6)); }
+      const outW = door ? 1.7 : .62;
+      for (const [Z, s, w] of [[za, -1, inW], [zb, 1, outW]]) {
+        for (const [a, b] of segs(-5.6, 5.6, [[-w - .36, w + .36]])) moldZ(mTrim, Z, s, a, b, SKIRT);
+        for (const [a, b] of segs(-5.6, 5.6, w > 1 ? [[-w - .52, w + .52]] : [])) moldZ(mTrim, Z, s, a, b, [[4.56, 4.6, .025], [4.6, 4.63, .035]]);
+        moldZ(mTrim, Z, s, -5.6, 5.6, CORNICE(5.6));
+      }
+      laylight(g, mGlass, mTrim, mBar, -2.4, 2.4, za - 1.3, zb + 1.3, 5.6, 4, 7);
+    }
+    casing(mTrim, -13.6, -1, -1.9, 1.9, 4.5); reveal(mTrim, mMarble, -13.6, -13, -1.9, 1.9, 4.5);
+    casing(mTrim, -25, 1, -1.7, 1.7, 4.1); casing(mTrim, -25.6, -1, -1.7, 1.7, 4.1); reveal(mTrim, mMarble, -25.6, -25, -1.7, 1.7, 4.1);
+    bx(mMarble, -DW, 0, z0 - .03, DW, .012, F + .02);   // the threshold at the front door
+    bench(g, 1.2, -19.6, 0, 'lux'); bench(g, -1.2, -31.6, 0, 'lux');
     /* the rest of the collection */
-    const gilt = std({ color: 0xb98c45, metalness: .9, roughness: .38 });
-    deco(g, gilt, 11, 2.3, 1.55, -7.98, 3.1, -7.2, Math.PI / 2); deco(g, gilt, 4, 2.3, 1.55, 7.98, 3.1, -7.2, -Math.PI / 2);
-    deco(g, gilt, 7, 1.1, 1.45, 5.58, 1.95, -16.6, -Math.PI / 2); deco(g, gilt, 12, 1.5, 1.05, 5.58, 1.85, -21.9, -Math.PI / 2);
+    const gilt = FRAME_GILT;
+    deco(g, gilt, 11, 2.3, 1.55, -7.98, 3.0, -6.85, Math.PI / 2); deco(g, gilt, 4, 2.3, 1.55, 7.98, 3.0, -6.85, -Math.PI / 2);
+    deco(g, gilt, 7, 1.1, 1.45, 5.58, 2.0, -16.6, -Math.PI / 2); deco(g, gilt, 12, 1.5, 1.05, 5.58, 1.95, -21.9, -Math.PI / 2);
     deco(g, gilt, 3, 1.0, 1.3, -3.7, 2.0, -24.98, 0); deco(g, gilt, 8, 1.0, 1.3, 3.7, 2.0, -24.98, 0);
-    deco(g, gilt, 5, 1.45, 1.05, -5.58, 1.85, -28.7, Math.PI / 2); deco(g, gilt, 9, 1.05, 1.4, -5.58, 1.95, -33.9, Math.PI / 2);
-    deco(g, gilt, 13, .95, 1.25, -3.9, 2.0, -36.98, 0); deco(g, gilt, 2, .95, 1.25, 3.9, 2.0, -36.98, 0);
-    /* the gate at the end of room B: an airplane door, and a sign */
+    deco(g, gilt, 5, 1.45, 1.05, -5.58, 1.95, -28.7, Math.PI / 2); deco(g, gilt, 9, 1.05, 1.4, -5.58, 2.0, -33.9, Math.PI / 2);
+    deco(g, gilt, 2, .95, 1.25, 3.9, 2.0, -36.98, 0);
+    /* the gate at the end of room B: an airplane door, a sign, the departures board */
     const ge = -37.3, gw = .62, gh = 1.02;
     const gate = new T.Shape(); roundRect(gate, -gw, .02, gw * 2, gh * 2, .34);
     const wallShape = new T.Shape([new T.Vector2(-5.6, 0), new T.Vector2(5.6, 0), new T.Vector2(5.6, 5.6), new T.Vector2(-5.6, 5.6)]); wallShape.holes.push(gate);
     const wg = new T.ExtrudeGeometry(wallShape, { depth: .6, bevelEnabled: false }); wg.translate(0, 0, ge - .3);
-    const uvs = wg.attributes.uv, ps = wg.attributes.position; for (let i = 0; i < ps.count; i++) uvs.setXY(i, ps.getX(i) / 3, ps.getY(i) / 3);
+    const uvs = wg.attributes.uv, ps = wg.attributes.position; for (let i = 0; i < ps.count; i++) uvs.setXY(i, ps.getX(i), ps.getY(i));
     mesh(wg, mWall, 0, 0, 0, g);
     const tube = new T.Shape(); roundRect(tube, -gw - .05, -.03, gw * 2 + .1, gh * 2 + .06, .38); tube.holes.push(gate);
-    mesh(new T.ExtrudeGeometry(tube, { depth: .05, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2 }), std({ color: 0xd8dde4, roughness: .4, metalness: .2 }), 0, 0, ge + .3, g);
-    box(g, mDark, -.9, 0, ge - 9, .9, 2.3, ge - .3);   // the jet bridge, dark
+    mesh(new T.ExtrudeGeometry(tube, { depth: .05, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2 }), look(std({ color: 0xd8dde4, roughness: .35, metalness: .3 })), 0, 0, ge + .3, g);
     quad(g, basic({ map: texText([{ text: 'GATE 7', size: 64, weight: 800, color: '#ffc15e', spacing: 6 }, { text: 'MONTRÉAL · YUL', size: 54, weight: 700, color: '#ffffff' }, { text: 'NOW BOARDING', size: 34, weight: 650, color: '#7ee2a8', spacing: 8 }], { w: 1024, h: 300, bg: '#0a1226', top: 84 }) }), 2.2, .64, 0, 2.5, ge + .32);
+    bx(mBar, -4.62, 2.0, -37.0, -1.98, 3.5, -36.94);
+    quad(g, basic({ map: texBoard(), fog: false }), 2.56, 1.3, -3.3, 2.75, -36.935);
+    /* the jet bridge behind the gate: a lit corridor to the plane's open door */
+    const jb0 = -37.6, jb1 = -45.6;
+    const mJW = look(std({ color: 0xc9ced5, roughness: .5, emissive: 0x30353c })), mJF = look(std({ map: texPaint([52, 60, 80], .6, 256), roughness: .95, emissive: 0x0c0f16 }));
+    flat(g, mJF, -1.05, jb0, 1.05, jb1, 0, true); flat(g, mJW, -1.05, jb0, 1.05, jb1, 2.4, false);
+    bx(mJW, -1.2, 0, jb1, -1.05, 2.4, jb0); bx(mJW, 1.05, 0, jb1, 1.2, 2.4, jb0);
+    const mStrip = basic({ color: 0xffffff }); mStrip.color.setRGB(1.6, 1.62, 1.66);
+    for (let z = jb0 - .8; z > jb1 + .4; z -= 1.5) bx(mStrip, -.36, 2.37, z - .22, .36, 2.395, z + .22);
+    for (const s of [-1, 1]) { bx(mBar, s * 1.05 - s * .06, .92, jb1, s * 1.05 - s * .02, .96, jb0); bx(mJF, s * 1.05 - s * .012, 0, jb1, s * 1.05, .12, jb0); }
+    const mFus = look(std({ color: 0xe9ecef, roughness: .4 }));
+    bx(mFus, -1.2, 0, jb1 - .12, -.55, 2.4, jb1); bx(mFus, .55, 0, jb1 - .12, 1.2, 2.4, jb1); bx(mFus, -.55, 2.0, jb1 - .12, .55, 2.4, jb1);
+    const cab = basic({ color: 0xffffff }); cab.color.setRGB(1.25, 1.02, .76); quad(g, cab, 1.1, 2.0, 0, 1.0, jb1 - .3);
+    glow(g, 0xffd2a0, 2.6, 0, 1.2, jb1 + .2, .45);
+    batchEnd();
+    const lays = LAYS.splice(0).map((L, i) => Object.assign(L, { k: i ? 2.35 : 2.7 }));
     /* frames and their light */
-    MAT_WHITE = std({ color: 0xf3f0e8, roughness: .9 });
-    FRAME_GILT = std({ color: 0xb98c45, metalness: .9, roughness: .38 });
-    const a1 = artwork('stop1', 1, { place: 'lux', n: { x: 1, z: 0 }, cx: -5.6, cz: -19.3, ceil: 5.4, label: cartel('First contact', 'Luxembourg, 2022'), look: { frame: FRAME_GILT, frameW: .07 } });
-    const a2 = artwork('stop2', 2, { place: 'lux', n: { x: -1, z: 0 }, cx: 5.6, cz: -31.3, ceil: 5.4, label: cartel('Two diplomas', 'Thionville, 2025'), look: { frame: FRAME_GILT, frameW: .07 } });
+    const a1 = artwork('stop1', 1, { place: 'lux', n: { x: 1, z: 0 }, cx: -5.6, cz: -19.3, ceil: 5.4, roof: 5.6, label: cartel('First contact', 'Luxembourg, 2022'), look: { frame: FRAME_GILT, frameW: .075, lamp: 'brass' } });
+    const a2 = artwork('stop2', 2, { place: 'lux', n: { x: -1, z: 0 }, cx: 5.6, cz: -31.3, ceil: 5.4, roof: 5.6, label: cartel('Two diplomas', 'Thionville, 2025'), look: { frame: FRAME_GILT, frameW: .075, lamp: 'brass' } });
     /* the camera path through Luxembourg */
     K(-1, 'lux', 0, EYE, 9, 0, 0, { ext: true });
     K(-.56, 'lux', 0, EYE, 3.4, 0, 1);
@@ -4030,11 +4385,12 @@ const Museum = (() => {
     ticks.push(doorTick);
     SKY.lux = () => { S.fog.color.set(0x0a1226); };
     LIGHTING.lux = o => {
-      const out = o.z > -.5, inHall = o.z > -13.2;
-      LIT.hemi.intensity = out ? .3 : .16; LIT.hemi.color.set(out ? 0x8ea4d4 : 0xb9c4dc); LIT.hemi.groundColor.set(0x1a120a);
-      S.fog.density = out ? .016 : .004;
+      const out = o.z > -.5;
+      LIT.hemi.intensity = out ? .3 : .05; LIT.hemi.color.set(out ? 0x8ea4d4 : 0xc9d2e6); LIT.hemi.groundColor.set(0x1a120a);
+      S.fog.density = out ? .016 : .0025;
+      rects(lays, o.z > -2.5 ? .5 : 1);
       if (o.z > -2.5) {
-        LIT.warm.position.set(0, 3.9, 2.4); LIT.warm.intensity = 22; LIT.warm.distance = 30; LIT.moon.intensity = .55;
+        LIT.warm.position.set(0, 2.8, 7.5); LIT.warm.intensity = 32; LIT.warm.distance = 36; LIT.moon.intensity = .55;
         aim(LIT.spots[0], { x: -6.2, y: .3, z: 5 }, { x: -5.6, y: 7.4, z: .2 }, 3.6, 95);
         aim(LIT.spots[1], { x: 6.2, y: .3, z: 5 }, { x: 5.6, y: 7.4, z: .2 }, 3.6, 95);
         aim(LIT.spots[2], { x: 0, y: 9.2, z: 6 }, { x: 0, y: 2.2, z: DOOR.z }, 2.6, 55);
@@ -4042,51 +4398,74 @@ const Museum = (() => {
         return;
       }
       LIT.warm.color.set(0xffd6a0);
-      LIT.warm.position.set(0, 6.6, Math.max(-34, o.z - 4)); LIT.warm.intensity = 16; LIT.warm.distance = 22;
-      if (inHall) { HALL.forEach((h, i) => aim(LIT.spots[i], { x: h.x * .55, y: 7.1, z: h.z + 2.2 }, h, .55, 55)); aim(LIT.spots[2], { x: 0, y: 7.1, z: -6 }, { x: 0, y: 2.4, z: -13 }, 3.2, 26); }
-      else { spotOn(LIT.spots[0], a1, 46); spotOn(LIT.spots[1], a2, 46); }
+      LIT.warm.position.set(0, 1.6, Math.max(-34, o.z - 2)); LIT.warm.intensity = 1.2; LIT.warm.distance = 9;
+      if (o.z > -13.2) { HALL.forEach((h, i) => aim(LIT.spots[i], { x: h.x * .55, y: 7.1, z: h.z + 2.4 }, h, .6, 70)); aim(LIT.spots[2], { x: 0, y: 7.1, z: -5 }, { x: 0, y: 2.2, z: -13 }, 3.4, 30); }
+      else { spotOn(LIT.spots[0], a1, 50); spotOn(LIT.spots[1], a2, 50); aim(LIT.spots[2], { x: 0, y: 5.4, z: -34 }, { x: 0, y: 1.4, z: -37 }, 2.4, 26); }
     };
     return [a1, a2];
   }
-  const HALL = [];
-  /* other works on the walls: a canvas in a frame, with the light it gets */
+  /* other works on the walls: a canvas in a frame, a soft shadow, the light it gets */
   let POOL = null;
   function deco(g, frame, seed, w, h, x, y, z, ry) {
-    const grp = new T.Group(); grp.position.set(x, y, z); grp.rotation.y = ry; g.add(grp);
-    const map = texArt(seed, w, h), fw = .05, fd = .04;
-    if (!POOL) POOL = basic({ map: TX.glow, color: 0xffd6a0, transparent: true, opacity: .16, depthWrite: false, blending: T.AdditiveBlending, fog: false });
-    mesh(new T.PlaneGeometry(w, h), std({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .3, roughness: .85 }), 0, 0, .02, grp);
-    mesh(new T.BoxGeometry(w + 2 * fw, fw, fd), frame, 0, (h + fw) / 2, fd / 2, grp); mesh(new T.BoxGeometry(w + 2 * fw, fw, fd), frame, 0, -(h + fw) / 2, fd / 2, grp);
-    mesh(new T.BoxGeometry(fw, h, fd), frame, (w + fw) / 2, 0, fd / 2, grp); mesh(new T.BoxGeometry(fw, h, fd), frame, -(w + fw) / 2, 0, fd / 2, grp);
-    const sh = mesh(new T.PlaneGeometry((w + .1) * 1.18, (h + .1) * 1.22), SHADOW, .02, -.05, .002, grp); sh.renderOrder = -1;
-    const pool = mesh(new T.PlaneGeometry(w * 2.1, h * 2.3), POOL, 0, h * .14, .003, grp); pool.renderOrder = -1;
-    return grp;
+    const map = texArt(seed, w, h), fw = frame.userData.fw || .05, fd = .045;
+    if (!POOL) POOL = basic(Object.assign({ map: TX.glow, color: 0xffd6a0, transparent: true, opacity: .14, depthWrite: false, fog: false }, ADD));
+    const M4 = new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(1, 1, 1));
+    const put = (mat, geo) => addB(mat, geo.applyMatrix4(M4), g);
+    put(std({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .26, roughness: .85 }), new T.PlaneGeometry(w, h).translate(0, 0, .02));
+    put(frame, frameGeo(w, h, fw, fd, frame.userData.profile));
+    put(SHADOW, new T.PlaneGeometry((w + 2 * fw) * 1.16, (h + 2 * fw) * 1.2).translate(.02, -.05, .002));
+    put(POOL, new T.PlaneGeometry(w * 2.1, h * 2.3).translate(0, h * .14, .003));
+  }
+  /* a picture frame around a W x H opening: a gilt one in three steps (a lip, a raised bead, a sight edge), or a flat modern one */
+  function frameGeo(W, H, fw, deep, kind) {
+    const parts = [];
+    const band = (i0, i1, d) => {
+      const ow = W / 2 + i1, oh = H / 2 + i1, iw = W / 2 + i0, ih = H / 2 + i0;
+      for (const [x0, y0, x1, y1] of [[-ow, ih, ow, oh], [-ow, -oh, ow, -ih], [-ow, -ih, -iw, ih], [iw, -ih, ow, ih]]) {
+        const b = boxGeo(x1 - x0, y1 - y0, d); b.translate((x0 + x1) / 2, (y0 + y1) / 2, d / 2); parts.push(b);
+      }
+    };
+    if (kind === 'gilt') { band(fw * .64, fw, deep * .75); band(fw * .2, fw * .64, deep * 1.3); band(0, fw * .2, deep * .55); }
+    else band(0, fw, deep);
+    return mergeGeos(parts);
+  }
+  /* a gallery spotlight: a stem from the ceiling, a can aimed at the target, a lit lens */
+  function fixture(parent, F, Tg, roofY, kind) {
+    const mBody = kind === 'brass' ? LAMP_BRASS : LAMP_BLACK, dir = Tg.clone().sub(F).normalize();
+    mesh(new T.CylinderGeometry(.011, .011, roofY - F.y + .02, 8), mBody, F.x, (roofY + F.y) / 2, F.z, parent);
+    mesh(new T.CylinderGeometry(.05, .05, .025, 18), mBody, F.x, roofY - .012, F.z, parent);
+    const can = mesh(new T.CylinderGeometry(.058, .046, .22, 20), mBody, F.x, F.y, F.z, parent); can.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), dir);
+    const lp = F.clone().addScaledVector(dir, .112);
+    const lens = mesh(new T.CircleGeometry(.042, 20), LAMP_LENS, lp.x, lp.y, lp.z, parent); lens.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), dir);
+    glow(parent, 0xffe2b0, .55, lp.x + dir.x * .03, lp.y + dir.y * .03, lp.z + dir.z * .03, .6);
+  }
+  /* the light of a spot, made visible: a faint cone */
+  function beam(parent, F, Tg, r) {
+    const d = Tg.clone().sub(F), L = d.length();
+    const m = mesh(new T.CylinderGeometry(.045, r, L, 36, 1, true), BEAM, (F.x + Tg.x) / 2, (F.y + Tg.y) / 2, (F.z + Tg.z) / 2, parent);
+    m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.negate().normalize()); m.renderOrder = 3;
+    return m;
   }
   function roundRect(s, x, y, w, h, r) { s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); }
-  /* a gallery between z0 and z1, half width hw, with an optional door in its far wall */
-  function room(g, mFloor, mWall, mCeil, mWains, mTrim, z0, z1, hw, h, door) {
-    flat(g, mFloor, -hw, z0, hw, z1, 0, true);
-    flat(g, mCeil, -hw, z0, hw, z1, h, false);
-    wallX(g, mWall, -hw - .2, z0, z1, h, .4); wallX(g, mWall, hw + .2, z0, z1, h, .4);
-    if (door) wallZ(g, mWall, z1 - .3, -hw, hw, h, .6, door);
-    trims(g, mWains, mTrim, [[-hw, z0, -hw, z1], [hw, z0, hw, z1]], h);
-    const lay = basic({ map: laylightTex(), color: 0xc9b89a }); flat(g, lay, -2.2, z0 - 1.6, 2.2, z1 + 1.6, h - .01, false);
-  }
-  /* skirting and cornice along the side walls; the hall also gets a wainscot and a chair rail */
-  function trims(g, mWains, mTrim, walls, h, wains) {
-    for (const [x] of walls) {
-      const s = Math.sign(x), zz0 = Math.max(walls[0][1], walls[0][3]), zz1 = Math.min(walls[0][1], walls[0][3]);
-      if (wains) { box(g, mWains, x - s * .03, 0, zz1, x, 1.06, zz0); box(g, mTrim, x - s * .055, 1.06, zz1, x, 1.13, zz0); }
-      box(g, mTrim, x - s * .04, 0, zz1, x, .17, zz0);
-      box(g, mTrim, x - s * .14, h - .3, zz1, x, h, zz0);
+  /* benches: a padded leather top on turned legs (Luxembourg), an oak slab on black steel (Montréal) */
+  const BENCH = {};
+  function bench(g, x, z, ry, kind = 'lux') {
+    if (!BENCH[kind]) BENCH[kind] = kind === 'lux'
+      ? { top: look(std({ color: 0x5a221b, roughness: .38, envMapIntensity: .9 })), wood: look(std({ color: 0x2a1a11, roughness: .4 })), foot: std({ color: 0xc9a05a, metalness: 1, roughness: .3 }) }
+      : { top: look(std({ color: 0x9a6c42, roughness: .5 })), wood: look(std({ color: 0x141619, roughness: .4, metalness: .6 })), foot: null };
+    const M = BENCH[kind], M4 = new T.Matrix4().compose(new T.Vector3(x, 0, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(1, 1, 1));
+    const put = (mat, geo) => addB(mat, geo.applyMatrix4(M4), g);
+    if (kind === 'lux') {
+      const sh = new T.Shape(); roundRect(sh, -.94, -.24, 1.88, .48, .07);
+      const top = new T.ExtrudeGeometry(sh, { depth: .06, bevelEnabled: true, bevelThickness: .035, bevelSize: .035, bevelSegments: 4, curveSegments: 6 });
+      top.rotateX(-Math.PI / 2); top.translate(0, .43, 0); put(M.top, top);
+      put(M.wood, boxGeo(1.8, .07, .4).translate(0, .395, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { put(M.wood, new T.CylinderGeometry(.03, .021, .34, 12).translate(sx * .8, .19, sz * .15)); put(M.foot, new T.CylinderGeometry(.025, .025, .025, 12).translate(sx * .8, .0125, sz * .15)); }
+    } else {
+      put(M.top, boxGeo(1.9, .065, .46).translate(0, .45, 0));
+      for (const sx of [-1, 1]) { put(M.wood, boxGeo(.04, .42, .04).translate(sx * .78, .21, .19)); put(M.wood, boxGeo(.04, .42, .04).translate(sx * .78, .21, -.19)); put(M.wood, boxGeo(.04, .04, .42).translate(sx * .78, .4, 0)); put(M.wood, boxGeo(.04, .03, .42).translate(sx * .78, .015, 0)); }
     }
-  }
-  function bench(g, x, z, ry) {
-    const b = new T.Group(); b.position.set(x, 0, z); b.rotation.y = ry; g.add(b);
-    const leather = std({ color: 0x3a2418, roughness: .5 }), steel = std({ color: 0x15181d, metalness: .8, roughness: .35 });
-    box(b, leather, -.95, .38, -.24, .95, .48, .24);
-    box(b, steel, -.86, 0, -.2, -.8, .38, .2); box(b, steel, .8, 0, -.2, .86, .38, .2);
-    const sh = flat(b, SHADOW, -1.15, -.42, 1.15, .42, .004, true); sh.renderOrder = -1;
+    const b = blob(g, 0, 0, 2.4, 1.0); b.geometry.applyMatrix4(new T.Matrix4().makeRotationZ(ry)); b.position.set(x, .004, z);
   }
   function cartel(title, sub) {
     return basic({ map: texText([{ text: 'Noé Palego', size: 30, weight: 700 }, { text: title, size: 40, weight: 760 }, { text: sub, size: 28, weight: 500, color: '#5b6272' }], { w: 512, h: 330, top: 76 }) });
@@ -4134,7 +4513,7 @@ const Museum = (() => {
   function texHull() {
     const W = 128, H = 256, c = cnv(W, H), a = cnv(W, H), g = c.getContext('2d'), h = a.getContext('2d');
     g.fillStyle = '#d9dde3'; g.fillRect(0, 0, W, H); h.fillStyle = '#fff'; h.fillRect(0, 0, W, H);
-    const cx = W / 2, cy = H * .34, ww = W * .43, wh = H * .2;   // the window sits at a seated eye (v = .66 from the floor up)
+    const cx = W / 2, cy = H * .36, ww = W * .5, wh = H * .26;   // the window sits at a seated eye (v = .66 from the floor up)
     const rr = (ctx, x, y, w, hh, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + hh, r); ctx.arcTo(x + w, y + hh, x, y + hh, r); ctx.arcTo(x, y + hh, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
     g.fillStyle = '#b9bec6'; rr(g, cx - ww * .72, cy - wh * .78, ww * 1.44, wh * 1.56, W * .2); g.fill();
     g.fillStyle = '#8d939c'; rr(g, cx - ww * .58, cy - wh * .64, ww * 1.16, wh * 1.28, W * .16); g.fill();
@@ -4165,30 +4544,51 @@ const Museum = (() => {
     const X = CAB.X, g = G.cabin = new T.Group(); g.position.set(X, 0, 0); S.add(g);
     const nofog = o => Object.assign(o, { fog: false });
     texHull();
-    const mHull = std(nofog({ map: TX.hull, alphaMap: TX.hullA, alphaTest: .5, roughness: .55, side: T.DoubleSide }));
+    const mHull = look(std(nofog({ map: TX.hull, alphaMap: TX.hullA, alphaTest: .5, roughness: .45, side: T.DoubleSide })));
     TX.hull.repeat.set(1, 1); TX.hullA.repeat.set(1, 1);
-    const mPanel = std(nofog({ color: 0xe3e6ea, roughness: .5 })), mDarkP = std(nofog({ color: 0x2b3038, roughness: .6 }));
-    const mCarpet = std(nofog({ map: texPaint([38, 46, 70], 1.2, 256), roughness: .95 }));
-    const mFabric = std(nofog({ map: texPaint([30, 46, 86], .5, 256), roughness: .92 })), mHead = std(nofog({ color: 0xeef0f2, roughness: .85 }));
+    const mPanel = look(std(nofog({ color: 0xeceef1, roughness: .34, envMapIntensity: .8 }))), mDarkP = look(std(nofog({ color: 0x2a2f37, roughness: .5 })));
+    const mCarpet = look(std(nofog({ map: texPaint([34, 42, 64], 1.2, 256), roughness: .95 })));
+    const mFabric = look(std(nofog({ map: texPaint([28, 44, 84], .5, 256), roughness: .9 }))), mHead = look(std(nofog({ color: 0xc9ced8, roughness: .8 })));
+    roomBox('cabin', X - 1.86, X + 1.86, -22, 1.2, 2.36, .42, .55);
     g.add(hull(-1, mHull), hull(1, mHull));
     flat(g, mCarpet, -1.82, 1.2, 1.82, -22, 0, true);
+    batchStart(g);
+    /* overhead bins with rounded doors, the service strip under them, an arched ceiling with light coves */
     for (const s of [-1, 1]) {
-      box(g, mPanel, s * 1.22, 1.62, -22, s * 1.98, 2.08, 1.2);            // overhead bins
-      box(g, mDarkP, s * 1.22, 1.6, -22, s * 1.5, 1.625, 1.2);              // the service strip under them
-      const led = mesh(new T.BoxGeometry(.02, .02, 23.2), basic({ color: 0x8fb3ff, fog: false }), s * 1.24, 2.1, -10.4, g); CAB.mood.push(led);
+      const sh = new T.Shape(); sh.moveTo(s * 1.22, 1.58); sh.lineTo(s * 1.95, 1.58); sh.lineTo(s * 1.62, 2.24); sh.lineTo(s * 1.33, 2.24); sh.quadraticCurveTo(s * 1.1, 1.96, s * 1.22, 1.58);
+      const bin = new T.ExtrudeGeometry(sh, { depth: 23.2, bevelEnabled: false, curveSegments: 10 }); bin.translate(0, 0, -22); addB(mPanel, bin);
+      bx(mDarkP, s * 1.22, 1.555, -22, s * 1.62, 1.58, 1.2);
+      for (let z = -2.95; z > -21; z -= .81) bx(mDarkP, s * 1.26, 1.545, z - .02, s * 1.58, 1.556, z + .02);   // seat-row dividers in the strip
     }
-    flat(g, mPanel, -1.25, 1.2, 1.25, -22, 2.2, false);
-    for (let z = -.6; z > -22; z -= 2.6) { const l = mesh(new T.BoxGeometry(.5, .012, .9), basic({ color: 0xfff6e6, fog: false }), 0, 2.192, z, g); CAB.lights.push(l); }
-    box(g, mPanel, -1.9, 0, 1.2, 1.9, 2.25, 1.35); box(g, mPanel, -1.9, 0, -22.15, 1.9, 2.25, -22);    // bulkheads
+    const vault = (() => {   // a shallow vault between the bins
+      const R = 7.3, cy = 2.36 - R, a = Math.asin(1.34 / R), nz = 2, nf = 12, pos = [], nor = [], uv = [], idx = [];
+      for (let i = 0; i <= nz; i++) for (let j = 0; j <= nf; j++) { const t = -a + 2 * a * j / nf, z = lerp(1.2, -22, i / nz); pos.push(R * Math.sin(t), cy + R * Math.cos(t), z); nor.push(-Math.sin(t), -Math.cos(t), 0); uv.push(j / nf, i); }
+      for (let i = 0; i < nz; i++) for (let j = 0; j < nf; j++) { const p = i * (nf + 1) + j, q = p + nf + 1; idx.push(p, q, p + 1, q, q + 1, p + 1); }
+      const v = new T.BufferGeometry(); v.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); v.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); v.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); v.setIndex(idx); return v;
+    })();
+    addB(mPanel, vault);
+    const mCove = basic({ color: 0xffffff, fog: false }); CAB.cove = mCove;
+    for (const s of [-1, 1]) bx(mCove, s * 1.36, 2.215, -21.9, s * 1.32, 2.235, 1.1);
+    const mPath = basic({ color: 0xffffff, fog: false }); mPath.color.setRGB(.75, .62, .48);
+    for (const s of [-1, 1]) for (let z = -.2; z > -21.6; z -= .4) bx(mPath, s * .352, .003, z - .06, s * .366, .009, z + .06);   // the floor path lights
+    bx(mPanel, -1.9, 0, 1.2, 1.9, 2.4, 1.35); bx(mPanel, -1.9, 0, -22.15, 1.9, 2.4, -22);    // bulkheads
+    batchEnd();
     quad(g, basic({ map: texText([{ text: 'EXIT', size: 120, weight: 800, color: '#ffffff' }], { w: 256, h: 128, bg: '#c81e2e', align: 'center', top: 106 }), fog: false }), .3, .15, -.9, 2.02, 1.19, Math.PI);
-    /* seats: 23 rows, 3 + 3, as instances */
+    /* seats: 23 rows, 3 + 3, as instances: a padded cushion, a reclined back with a headrest and its cover, a shell behind with a screen */
     const rows = [], xs = [-1.51, -1.03, -.55, .55, 1.03, 1.51];
     for (let z = -2.6; z > -20.6; z -= .81) rows.push(z);
     const seatAt = rows.reduce((b, z) => Math.abs(z + 8.62) < Math.abs(b + 8.62) ? z : b, rows[0]);
     CAB.seat = { x: X - 1.51, z: seatAt };
     const n = rows.length * xs.length;
-    const cushion = new T.BoxGeometry(.44, .12, .48), back = new T.BoxGeometry(.44, .74, .1).rotateX(-.14), head = new T.BoxGeometry(.3, .2, .02).rotateX(-.14), arm = new T.BoxGeometry(.05, .05, .42), screen = new T.BoxGeometry(.27, .18, .014);
-    const I = [[cushion, mFabric, 0, .44, .02], [back, mFabric, 0, .87, -.2], [head, mHead, 0, 1.13, -.13], [arm, mDarkP, .24, .62, -.02], [screen, std(nofog({ color: 0x0c1324, roughness: .25, emissive: 0x16305a, emissiveIntensity: .5 })), 0, .93, -.268]];
+    const rrx = (w, h, r, d, bev) => { const s = new T.Shape(); roundRect(s, -w / 2, -h / 2, w, h, r); const e = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 3, curveSegments: 5 }); e.translate(0, 0, -d / 2); return e; };
+    const cushion = rrx(.42, .46, .07, .07, .03).rotateX(-Math.PI / 2);
+    const back = rrx(.42, .76, .08, .05, .025);
+    const head = rrx(.36, .22, .07, .03, .022);
+    const shell = rrx(.39, .66, .06, .006, .004);
+    const arm = rrx(.05, .44, .025, .03, .012).rotateX(-Math.PI / 2);
+    const screen = new T.BoxGeometry(.27, .18, .014);
+    const mScreen = std(nofog({ color: 0x0b1222, roughness: .22, emissive: 0x1d3a6a, emissiveIntensity: .55 }));
+    const I = [[cushion, mFabric, 0, .46, .02], [back, mFabric, 0, .9, -.2], [head, mHead, 0, 1.2, -.13], [shell, mDarkP, 0, .88, -.256], [arm, mDarkP, .245, .63, -.02], [screen, mScreen, 0, .93, -.272]];
     const m4 = new T.Matrix4();
     for (const [geo, mat, dx, y, dz] of I) {
       const im = new T.InstancedMesh(geo, mat, n); let k = 0;
@@ -4199,7 +4599,7 @@ const Museum = (() => {
       im.count = k; g.add(im);
     }
     /* the screen in front of the visitor: the flight map of the page plays there */
-    const sz = seatAt + .81 - .268, sw = .27, sh = .18;
+    const sz = seatAt + .81 - .272, sw = .27, sh = .18;
     mesh(new T.BoxGeometry(sw + .03, sh + .03, .012), std(nofog({ color: 0x14171c, roughness: .4 })), -1.51, .93, sz + .002, g);
     const atlasEl = $('atlasBox'), flight = scenes.find(s => s.el.id === 'flight');
     if (atlasEl && flight) {
@@ -4224,8 +4624,9 @@ const Museum = (() => {
     const strobe = glow(g, 0xffffff, 3.6, -16.98, .82, -12.9, 0);
     /* outside: the sky, the ground, the clouds; they move, the cabin does not */
     const out = CAB.out = new T.Group(); out.position.set(X, 0, 0); S.add(out); out.userData.with = 'cabin';
-    const sky = skyDome(240, 0x040919, 0x0f1f42, 0x26304a); out.add(sky);
-    glow(out, 0xfff3d6, 18, 120, 70, -140, .8); glow(out, 0xdfe8ff, 4.5, 120, 70, -140);
+    const sky = skyDome(240, 0x020617, 0x0f2250, 0x2c3d6e, 1.6); out.add(sky);
+    glow(out, 0xcfdcff, 60, -126, 52, 168, .32); glow(out, 0xfff6e2, 16, -126, 52, 168, .9); glow(out, 0xffffff, 5.2, -126, 52, 168);   // the moon, on the side of the windows
+    CAB.moonPool = glow(out, 0xb8c8f0, 1500, -1500, -600, 2000, .5);   // its light on the clouds
     const ground = new T.Group(); out.add(ground); CAB.ground = ground;
     const cityA = texCity(3, true); cityA.repeat.set(6, 6);
     const gm = basic({ map: cityA, fog: true });
@@ -4241,17 +4642,17 @@ const Museum = (() => {
     for (const [tx, tz, r, n] of towns) for (let k = 0; k < (LOW ? n * .5 : n); k++) { const a = rr() * TAU, d = Math.sqrt(-2 * Math.log(rr() + 1e-6)) * r * .5; add(Math.round((tx + Math.cos(a) * d) / 22) * 22 + rr() * 3, Math.round((tz + Math.sin(a) * d) / 22) * 22 + rr() * 3); }
     for (let k = 0; k < (LOW ? 500 : 1000); k++) add((rr() - .5) * 5000, (rr() - .5) * 4000);
     const cg = new T.BufferGeometry(); cg.setAttribute('position', new T.Float32BufferAttribute(cp, 3)); cg.setAttribute('color', new T.Float32BufferAttribute(cc, 3));
-    const towns3 = new T.Points(cg, new T.PointsMaterial({ size: 3.4, map: TX.glow, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true }));
+    const towns3 = new T.Points(cg, new T.PointsMaterial({ size: 3.4, map: TX.glow, vertexColors: true, transparent: true, depthWrite: false, blending: ADD.blending, blendEquation: ADD.blendEquation, blendSrc: ADD.blendSrc, blendDst: ADD.blendDst, blendSrcAlpha: ADD.blendSrcAlpha, blendDstAlpha: ADD.blendDstAlpha, sizeAttenuation: true }));
     const cityG = new T.Group(); cityG.add(towns3); out.add(cityG); CAB.city = cityG;
     const rwy = flat(ground, basic({ color: 0x0b0d12 }), -24, 1500, 24, -1500, .05, true);
     const pts = [], col = [];
     for (let z = -1500; z <= 1500; z += 30) for (const x of [-23, 23]) { pts.push(x, .4, z); col.push(1, .93, .8); }
     for (let z = -1500; z <= 1500; z += 15) { pts.push(0, .3, z); col.push(.95, .98, 1); }
     const pg = new T.BufferGeometry(); pg.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); pg.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-    ground.add(new T.Points(pg, new T.PointsMaterial({ size: 2.2, map: TX.glow, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, sizeAttenuation: true })));
+    ground.add(new T.Points(pg, new T.PointsMaterial({ size: 2.2, map: TX.glow, vertexColors: true, transparent: true, depthWrite: false, blending: ADD.blending, blendEquation: ADD.blendEquation, blendSrc: ADD.blendSrc, blendDst: ADD.blendDst, blendSrcAlpha: ADD.blendSrcAlpha, blendDstAlpha: ADD.blendDstAlpha, sizeAttenuation: true })));
     const cl = texCloud(); cl.repeat.set(5, 5);
-    const clouds = flat(out, new T.MeshBasicMaterial({ map: cl, transparent: true, opacity: .9, depthWrite: false, fog: true, color: 0x9aa9c8 }), -3000, 3000, 3000, -3000, 0, true); CAB.clouds = clouds;
-    const clouds2 = flat(out, new T.MeshBasicMaterial({ map: cl, transparent: true, opacity: .55, depthWrite: false, fog: true, color: 0x8796b8, side: T.DoubleSide }), -3000, 3000, 3000, -3000, 0, false); CAB.clouds2 = clouds2;
+    const clouds = flat(out, new T.MeshBasicMaterial({ map: cl, transparent: true, opacity: .95, depthWrite: false, fog: true, color: 0xbccbea }), -3000, 3000, 3000, -3000, 0, true); CAB.clouds = clouds;
+    const clouds2 = flat(out, new T.MeshBasicMaterial({ map: cl, transparent: true, opacity: .55, depthWrite: false, fog: true, color: 0x9cadd2, side: T.DoubleSide }), -3000, 3000, 3000, -3000, 0, false); CAB.clouds2 = clouds2;
     /* the flight, as a function of how far along it is (f from 0 to 1) */
     const ALT = f => f < .17 ? 0 : f < .4 ? 1150 * smooth((f - .17) / .23) : f < .6 ? 1150 : f < .9 ? 1150 * (1 - smooth((f - .6) / .3)) : 0;
     const SPEED = f => f < .05 ? 0 : f < .1 ? 8 : f < .17 ? lerp(8, 80, (f - .1) / .07) : f < .4 ? lerp(80, 220, (f - .17) / .23) : f < .6 ? 230 : f < .9 ? lerp(220, 75, (f - .6) / .3) : f < .97 ? lerp(75, 6, (f - .9) / .07) : lerp(6, 0, (f - .97) / .03);
@@ -4268,9 +4669,9 @@ const Museum = (() => {
       CAB.groundMesh.visible = alt < 900 || f > .72;
       CAB.city.position.set(0, -1.6 - alt, -(d % 4000)); CAB.city.visible = CAB.groundMesh.visible;
       rwy.visible = alt < 260; ground.children[ground.children.length - 1].visible = alt < 420;
-      clouds.position.y = 520 - alt; clouds2.position.y = 500 - alt; cl.offset.set(0, -(d / 6000) * 5);
+      clouds.position.y = 520 - alt; clouds2.position.y = 500 - alt; cl.offset.set(0, -(d / 6000) * 5); CAB.moonPool.position.y = 522 - alt; CAB.moonPool.visible = alt > 560;
       const inCloud = 1 - smooth(clamp(Math.abs(alt - 515) / 70));
-      S.fog.color.set(inCloud > .02 ? 0x8d9ab4 : 0x070d1d); S.fog.density = .0006 + inCloud * .02;
+      S.fog.color.set(inCloud > .02 ? 0x8d9ab4 : 0x132049); S.fog.density = .0006 + inCloud * .02;
       out.rotation.set(-PITCH(f) * D2R, 0, -ROLL(f) * D2R);
       const on = Math.sin(t * 6.3) > -.2; nav.visible = on; navG.visible = on;
       strobe.material.opacity = (t % 1.25) < .06 ? 1 : 0;
@@ -4298,117 +4699,248 @@ const Museum = (() => {
     K(3.69, 'cabin', X - .1, EYE, SZ + .4, 172, 0);
     K(3.77, 'cabin', X + .05, EYE, -.4, 180, 0);
     SKY.cabin = () => {};
+    /* the cabin's mood: warm white at the gate, deep blue for take-off and landing, a night violet at cruise */
+    const MOOD = { ground: new T.Color(0xffe6cc), dim: new T.Color(0x3550ff), cruise: new T.Color(0x8a5bff) }, mood = new T.Color();
     LIGHTING.cabin = o => {
-      const f = CAB.f, dim = f > 0 && f < 1 ? (f < .3 || f > .72 ? .3 : .8) : 1;
-      LIT.hemi.intensity = .55 * dim + .1; LIT.hemi.color.set(0xdfe6f2); LIT.hemi.groundColor.set(0x2a2622);
-      LIT.warm.position.set(X, 2.0, o.z - 1.2); LIT.warm.intensity = 9 * dim + 1; LIT.warm.distance = 9; LIT.warm.color.set(0xffe2c0);
-      LIT.moon.intensity = .25;
-      aim(LIT.spots[0], { x: X - 1.3, y: 1.62, z: SZ - .1 }, { x: X - 1.4, y: .5, z: SZ + .25 }, .5, dim < .5 ? 3 : 0);
+      const f = CAB.f, air = f > 0 && f < 1, cruise = f > .3 && f < .72, dim = air ? (cruise ? .5 : .2) : 1;
+      if (!air) mood.copy(MOOD.ground); else mood.copy(cruise ? MOOD.cruise : MOOD.dim).lerp(MOOD.ground, f < .06 ? 1 - f / .06 : f > .96 ? (f - .96) / .04 : 0);
+      if (CAB.cove) CAB.cove.color.copy(mood).multiplyScalar(air ? 1.7 : 1.35);
+      LIT.hemi.intensity = .16 * dim + .04; LIT.hemi.color.set(0xdfe6f2); LIT.hemi.groundColor.set(0x2a2622);
+      if (ENV.cabin) S.environmentIntensity = ENVK.cabin * (.22 + .78 * dim);   // the cabin lights dim for the night
+      LIT.warm.position.set(X, 1.9, o.z - 1.0); LIT.warm.intensity = 5 * dim + .5; LIT.warm.distance = 7; LIT.warm.color.set(0xffe2c0);
+      LIT.moon.intensity = .3;
+      rects([{ x: X - 1.3, y: 2.2, z: -10.4, w: .3, d: 22, k: air ? 7 : 9, col: mood.getHex(), up: true }, { x: X + 1.3, y: 2.2, z: -10.4, w: .3, d: 22, k: air ? 7 : 9, col: mood.getHex(), up: true }, { x: X, y: 2.34, z: o.z - 1.5, w: .7, d: 7, k: 2.4 * dim, col: 0xfff1e0 }], 1);
+      aim(LIT.spots[0], { x: X - 1.3, y: 1.6, z: SZ - .1 }, { x: X - 1.4, y: .5, z: SZ + .25 }, .5, dim < .6 ? 4 : 0);
     };
   }
 
   /* ---------- Montréal: a concrete museum, and the city at night behind glass ---------- */
   const MTL = { X: -300, snow: null };
-  /* the skyline: Mount Royal and its cross, downtown, the bridge, a snowy haze */
-  function texSkyline() {
-    const W = LOW ? 1024 : 2048, H = W * .375, c = cnv(W, H), g = c.getContext('2d'), rand = mulberry32(57);
-    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#040817'); sky.addColorStop(.55, '#12204a'); sky.addColorStop(.8, '#3b2f5a'); sky.addColorStop(1, '#6b4a5c');
+  /* the far layer of the view: a night sky, the glow of the city, Mount Royal and its lit cross */
+  function texSkyFar() {
+    const W = LOW ? 1024 : 2048, H = Math.round(W * .4), c = cnv(W, H), g = c.getContext('2d'), rand = mulberry32(61), hz = H * .84;
+    const sky = g.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, '#02040b'); sky.addColorStop(.42, '#081330'); sky.addColorStop(.72, '#1a1f46'); sky.addColorStop(.9, '#43304f'); sky.addColorStop(1, '#6e4650');
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
-    for (let i = 0; i < 160; i++) { g.fillStyle = 'rgba(220,230,255,' + (rand() * .6) + ')'; g.fillRect(rand() * W, rand() * H * .45, 1.4, 1.4); }
-    const hz = H * .78;
-    g.fillStyle = '#0a0f22'; g.beginPath(); g.moveTo(0, hz); g.bezierCurveTo(W * .06, H * .52, W * .2, H * .4, W * .3, H * .46); g.bezierCurveTo(W * .36, H * .5, W * .4, H * .62, W * .46, hz); g.closePath(); g.fill();
-    const cx = W * .262, cy = H * .405, cs = H * .085;   // the cross on the mountain
-    g.save(); g.shadowColor = 'rgba(235,240,255,.95)'; g.shadowBlur = W * .012; g.fillStyle = '#f2f5ff';
-    g.fillRect(cx - cs * .045, cy - cs, cs * .09, cs * 1.25); g.fillRect(cx - cs * .36, cy - cs * .62, cs * .72, cs * .08); g.restore();
-    const towers = [];
-    for (let i = 0; i < 46; i++) { const x = W * (.36 + rand() * .5), w = W * (.012 + rand() * .03), h = H * (.08 + Math.pow(rand(), 2.2) * .4); towers.push([x, w, h]); }
-    towers.push([W * .55, W * .045, H * .5], [W * .6, W * .03, H * .56], [W * .66, W * .038, H * .47]);
-    towers.sort((a, b) => b[2] - a[2]);
-    for (const [x, w, h] of towers) {
-      const top = hz - h, tone = 10 + rand() * 14;
-      g.fillStyle = 'rgb(' + tone + ',' + (tone + 4) + ',' + (tone + 16) + ')'; g.fillRect(x, top, w, h + 2);
-      for (let y = top + 6; y < hz - 3; y += 7) for (let xx = x + 3; xx < x + w - 3; xx += 6) if (rand() < .34) { g.fillStyle = rand() < .75 ? 'rgba(255,205,130,' + (.5 + rand() * .5) + ')' : 'rgba(200,225,255,.8)'; g.fillRect(xx, y, 2.6, 3.4); }
-      if (h > H * .25) { g.fillStyle = '#ff3b3b'; g.fillRect(x + w / 2 - 1.5, top - 4, 3, 3); }
-    }
-    const river = g.createLinearGradient(0, hz, 0, H); river.addColorStop(0, '#0b1430'); river.addColorStop(1, '#05080f'); g.fillStyle = river; g.fillRect(0, hz, W, H - hz);
-    for (let i = 0; i < 300; i++) { g.fillStyle = 'rgba(255,190,110,' + (rand() * .35) + ')'; g.fillRect(W * (.36 + rand() * .5), hz + 4 + rand() * (H - hz) * .8, 6 + rand() * 18, 1); }
-    g.strokeStyle = 'rgba(160,220,255,.85)'; g.lineWidth = 2;   // the bridge
-    g.beginPath(); g.moveTo(W * .84, hz + 6); g.quadraticCurveTo(W * .92, hz - H * .1, W, hz - H * .02); g.stroke();
-    for (let x = W * .84; x < W; x += 9) { g.fillStyle = 'rgba(190,230,255,.9)'; g.fillRect(x, hz + 2 - Math.sin((x - W * .84) / (W * .16) * Math.PI) * H * .07, 2.2, 2.2); }
-    const haze = g.createLinearGradient(0, hz - H * .25, 0, hz + 10); haze.addColorStop(0, 'rgba(120,110,150,0)'); haze.addColorStop(1, 'rgba(150,130,160,.28)'); g.fillStyle = haze; g.fillRect(0, hz - H * .25, W, H * .25 + 10);
+    for (let i = 0; i < 520; i++) { const y = Math.pow(rand(), 1.7) * hz * .72, a = (.15 + rand() * .65) * (1 - y / hz); g.fillStyle = 'rgba(226,233,255,' + a.toFixed(3) + ')'; const s = (rand() < .05 ? 2.4 : 1.3) * W / 2048; g.fillRect(rand() * W, y, s, s); }
+    const cg = g.createRadialGradient(W * .6, hz, 0, W * .6, hz, W * .5);
+    cg.addColorStop(0, 'rgba(255,150,92,.34)'); cg.addColorStop(.45, 'rgba(170,96,120,.14)'); cg.addColorStop(1, 'rgba(60,40,90,0)');
+    g.fillStyle = cg; g.fillRect(0, 0, W, H);
+    const ridge = x => { const u = x / W; return hz - H * (.07 + .25 * Math.exp(-Math.pow((u - .3) / .16, 2)) + .06 * Math.exp(-Math.pow((u - .13) / .07, 2)) + .03 * Math.exp(-Math.pow((u - .5) / .1, 2))); };
+    g.fillStyle = '#0a0d1d'; g.beginPath(); g.moveTo(0, H);
+    for (let x = 0; x <= W; x += 3) g.lineTo(x, ridge(x) + Math.sin(x * .11) * 1.3 + (rand() - .5) * 2.4 * W / 2048);
+    g.lineTo(W, H); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(150,140,190,.22)'; g.lineWidth = 1.5 * W / 2048; g.beginPath();
+    for (let x = 0; x <= W; x += 6) g[x ? 'lineTo' : 'moveTo'](x, ridge(x) + .5); g.stroke();
+    const cx = W * .372, cy = ridge(cx) - H * .012, cs = H * .085;   // the cross, on the east summit
+    g.save(); g.shadowColor = 'rgba(235,240,255,1)'; g.shadowBlur = W * .012; g.fillStyle = '#f6f8ff';
+    g.fillRect(cx - cs * .045, cy - cs, cs * .09, cs); g.fillRect(cx - cs * .3, cy - cs * .7, cs * .6, cs * .075); g.restore();
+    MTL.cross = { u: cx / W, v: (cy - cs * .55) / H };
+    const mist = g.createLinearGradient(0, hz - H * .12, 0, H); mist.addColorStop(0, 'rgba(110,100,150,0)'); mist.addColorStop(.45, 'rgba(140,112,140,.24)'); mist.addColorStop(1, 'rgba(14,16,32,.95)');
+    g.fillStyle = mist; g.fillRect(0, hz - H * .12, W, H);
     const t = toTex(c); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t;
   }
+  /* the near layer: downtown at night (a few towers you would know), the river, the Jacques-Cartier bridge */
+  function texSkyCity() {
+    const W = LOW ? 1024 : 2048, H = Math.round(W * .4), c = cnv(W, H), g = c.getContext('2d'), rand = mulberry32(71), hz = H * .8, k = W / 2048;
+    MTL.av = []; MTL.bridge = []; MTL.hz = hz / H;
+    function tower(u, wu, hu, o = {}) {
+      const w = wu * W, h = hu * H, x0 = u * W - w / 2, top = hz - h;
+      const body = g.createLinearGradient(0, top, 0, hz); body.addColorStop(0, o.c0 || '#10162a'); body.addColorStop(1, o.c1 || '#1a2036');
+      g.fillStyle = body; g.fillRect(x0, top, w, h + 2);
+      g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(x0 + w * .6, top, w * .4, h + 2);
+      const fh = (o.fh || 7) * k, cw = (o.cw || 5.5) * k, lit = o.lit == null ? .22 + rand() * .28 : o.lit;
+      for (let y = top + fh * .8; y < hz - 3 * k; y += fh) {
+        const row = rand() < .1 ? 2.2 : rand() < .22 ? .15 : 1;
+        for (let x = x0 + 2 * k; x < x0 + w - 3 * k; x += cw) if (rand() < lit * row) {
+          const warm = rand() < (o.cool ? .3 : .8), a = (.5 + rand() * .5) * (x > x0 + w * .6 ? .6 : 1);
+          g.fillStyle = warm ? 'rgba(255,' + (186 + rand() * 46 | 0) + ',' + (104 + rand() * 60 | 0) + ',' + a.toFixed(2) + ')' : 'rgba(186,222,255,' + (a * .9).toFixed(2) + ')';
+          g.fillRect(x, y, 2.6 * k, 3.6 * k);
+        }
+      }
+      if (o.crown) { g.fillStyle = o.crown; g.fillRect(x0, top, w, 2.2 * k); }
+      if (hu > .27) MTL.av.push([u, (top - 4 * k) / H]);
+      return { x0, top, w, h };
+    }
+    for (let i = 0; i < 70; i++) { const u = .33 + rand() * .55; tower(u, .008 + rand() * .022, .04 + Math.pow(rand(), 2) * .2, { c0: '#0e1426', c1: '#161c30' }); }
+    tower(.452, .03, .29, { lit: .34 });                                                   // a slab
+    const bourse = tower(.482, .026, .36, { c0: '#07090f', c1: '#0b0e17', lit: .14, cool: true });   // Tour de la Bourse, dark
+    g.fillStyle = 'rgba(220,230,255,.75)'; g.fillRect(bourse.x0, bourse.top, bourse.w, 1.6 * k);
+    const pvm = tower(.515, .052, .4, { lit: .4, cool: true });                            // Place Ville Marie, its cross shape seen side on
+    g.fillStyle = '#10162a'; g.fillRect(pvm.x0 - .012 * W, pvm.top + pvm.h * .05, .012 * W, pvm.h * .95); g.fillRect(pvm.x0 + pvm.w, pvm.top + pvm.h * .05, .012 * W, pvm.h * .95);
+    MTL.pvm = { u: .515, v: (pvm.top - 2 * k) / H };
+    const gau = tower(.566, .032, .49, { lit: .36 });                                      // 1000 de La Gauchetière, its copper pyramid
+    g.fillStyle = '#3f6e66'; g.beginPath(); g.moveTo(gau.x0, gau.top); g.lineTo(gau.x0 + gau.w / 2, gau.top - .085 * H); g.lineTo(gau.x0 + gau.w, gau.top); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(160,255,220,.55)'; g.lineWidth = 1.4 * k; g.stroke();
+    MTL.av.push([.566, (gau.top - .085 * H - 3 * k) / H]);
+    const rl = tower(.604, .029, .46, { lit: .33 });                                       // 1250 René-Lévesque, a stepped crown
+    g.fillStyle = '#141a2e'; g.fillRect(rl.x0 + rl.w * .15, rl.top - .03 * H, rl.w * .7, .03 * H); g.fillStyle = 'rgba(255,214,150,.8)'; g.fillRect(rl.x0 + rl.w * .15, rl.top - .03 * H, rl.w * .7, 1.8 * k);
+    tower(.638, .024, .39, { lit: .3, crown: 'rgba(255,220,170,.7)' });                    // IBM-Marathon
+    tower(.668, .03, .42, { c0: '#0b0f1c', lit: .2 });                                      // CIBC
+    const del = tower(.703, .026, .37, { c0: '#0d1e2c', c1: '#12293a', lit: .26, cool: true }); // Tour Deloitte, glass lit in teal
+    g.strokeStyle = 'rgba(110,230,230,.55)'; g.lineWidth = 1.2 * k; for (let x = del.x0 + 3 * k; x < del.x0 + del.w; x += 6 * k) { g.beginPath(); g.moveTo(x, del.top); g.lineTo(x, del.top + del.h * .35); g.stroke(); }
+    tower(.738, .03, .27, { lit: .36 }); tower(.77, .024, .22); tower(.425, .022, .21); tower(.395, .02, .15);
+    for (let i = 0; i < 46; i++) { const u = .3 + rand() * .62; tower(u, .01 + rand() * .025, .025 + rand() * .07, { c0: '#0c1120', c1: '#121829', lit: .3 }); }   // the low town in front
+    const haze = g.createLinearGradient(0, hz - .3 * H, 0, hz); haze.addColorStop(0, 'rgba(150,120,150,0)'); haze.addColorStop(1, 'rgba(170,130,140,.16)');
+    g.fillStyle = haze; g.fillRect(0, hz - .3 * H, W, .3 * H);
+    const river = g.createLinearGradient(0, hz, 0, H); river.addColorStop(0, '#0b1229'); river.addColorStop(1, '#03050c');
+    g.fillStyle = river; g.fillRect(0, hz, W, H - hz);
+    for (let i = 0; i < 760; i++) { const u = .3 + rand() * .6, y = hz + 2 * k + Math.pow(rand(), 1.5) * (H - hz) * .92; g.fillStyle = 'rgba(255,' + (160 + rand() * 60 | 0) + ',96,' + (rand() * .32 * (1 - (y - hz) / (H - hz))).toFixed(3) + ')'; g.fillRect(u * W, y, (5 + rand() * 18) * k, 1.3 * k); }
+    g.fillStyle = '#06080f'; g.fillRect(0, hz - 1, W, 3 * k);
+    /* the bridge: two steel trusses over the river, its lights in a row (they change color, see the frame loop) */
+    const b0 = .8 * W, b1 = 1.02 * W, deck = hz - .035 * H;
+    g.strokeStyle = 'rgba(120,140,190,.5)'; g.lineWidth = 1.6 * k; g.fillStyle = '#080b14';
+    g.fillRect(b0, deck, b1 - b0, 3.5 * k);
+    for (const [a, b, hh] of [[.8, .9, .075], [.9, 1.02, .062]]) {
+      g.beginPath(); for (let i = 0; i <= 30; i++) { const t = i / 30, x = lerp(a, b, t) * W, y = deck - Math.sin(t * Math.PI) * hh * H; g[i ? 'lineTo' : 'moveTo'](x, y); } g.stroke();
+      for (let i = 1; i < 12; i++) { const t = i / 12, x = lerp(a, b, t) * W, y = deck - Math.sin(t * Math.PI) * hh * H; g.beginPath(); g.moveTo(x, deck); g.lineTo(x, y); g.stroke(); }
+      for (let i = 0; i <= 14; i++) { const t = i / 14; MTL.bridge.push([lerp(a, b, t), (deck - Math.sin(t * Math.PI) * hh * H) / H]); }
+    }
+    for (let x = b0; x < b1; x += 14 * k) g.fillRect(x, deck, 2 * k, hz - deck);
+    const t = toTex(c); t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t;
+  }
+  /* the two layers of the view as planes (the far one opaque), with what lives on them: the beacons of
+     Place Ville Marie sweeping the sky, red lights on the towers, the bridge lights, the cross's glow */
+  function cityView(g, far, city, at) {
+    const { cx, cz, ry, fd, cd, y0 } = at;    // the planes face the viewer from fd and cd meters away, the horizon at y0
+    const FW = fd * 1.8, FH = FW * .4, CW = cd * 2.3, CH = CW * .4;
+    const place = (m, w, h, d, hz) => { const p = quad(g, m, w, h, 0, 0, 0, ry); p.position.set(cx + Math.sin(ry) * -d, y0 + h * (hz - .5), cz + Math.cos(ry) * -d); return p; };
+    place(far, FW, FH, fd, .84);
+    const cp = place(city, CW, CH, cd, MTL.hz); cp.renderOrder = 1;
+    /* a point on the city plane, from its texture coordinates */
+    const onCity = (u, v, dz = 0) => { const x = (u - .5) * CW, y = (.5 - v) * CH; return new T.Vector3(cp.position.x + Math.cos(ry) * x - Math.sin(ry) * dz, cp.position.y + y, cp.position.z - Math.sin(ry) * x - Math.cos(ry) * dz); };
+    const out = { av: [], beams: [], lights: null, cols: null };
+    for (const [u, v] of MTL.av) { const p = onCity(u, v, -.5); out.av.push(glow(g, 0xff2a2a, CW * .006, p.x, p.y, p.z, 0)); }
+    const fp = (u, v) => new T.Vector3(cx + Math.sin(ry) * -fd + Math.cos(ry) * (u - .5) * FW, y0 + FH * (.84 - .5) + (.5 - v) * FH, cz + Math.cos(ry) * -fd - Math.sin(ry) * (u - .5) * FW);
+    const cr = fp(MTL.cross.u, MTL.cross.v); glow(g, 0xdfe6ff, FW * .022, cr.x, cr.y, cr.z + 1, .55);
+    if (!LOW) {
+      const base = onCity(MTL.pvm.u, MTL.pvm.v, -.3), L = cd * .62;
+      for (let i = 0; i < 2; i++) {
+        const piv = new T.Group(); piv.position.copy(base); g.add(piv);
+        const bm = mesh(new T.CylinderGeometry(.3, L * .085, L, 24, 1, true), CITYBEAM, 0, 0, 0, piv);
+        bm.geometry.translate(0, -L / 2, 0); bm.rotation.z = Math.PI / 2 + 9 * D2R;
+        out.beams.push(piv);
+      }
+      const n = MTL.bridge.length, pos = new Float32Array(n * 3); out.cols = new Float32Array(n * 3);
+      MTL.bridge.forEach(([u, v], i) => { const p = onCity(u, v, -.4); pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z; });
+      const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.BufferAttribute(pos, 3)); bg.setAttribute('color', new T.BufferAttribute(out.cols, 3));
+      out.lights = new T.Points(bg, new T.PointsMaterial(Object.assign({ size: CW * .0045, map: TX.glow, vertexColors: true, transparent: true, depthWrite: false, fog: false }, ADD)));
+      g.add(out.lights);
+    }
+    return out;
+  }
+  let CITYBEAM = null;
   function buildMtl() {
     const X = MTL.X, g = G.mtl = new T.Group(); g.position.set(X, 0, 0); S.add(g);
-    const mFloor = std({ map: TX.polished, roughnessMap: TX.polishedR, roughness: 1, envMapIntensity: 1.4 });
-    const mWall = std({ map: TX.concrete, roughness: .9 });
-    const mCeil = std({ color: 0x15171b, roughness: .95 });
-    const mDark = std({ color: 0x0c0e12, roughness: .7, metalness: .3 });
-    const glass = new T.MeshPhysicalMaterial({ color: 0x9fb8d8, roughness: .05, metalness: 0, transparent: true, opacity: .12, depthWrite: false });
-    const sky = basic({ map: texSkyline(), fog: false });
-    const H0 = 6.2;
+    const mFloor = look(std({ map: TX.polished, roughnessMap: TX.polishedR, roughness: .85, color: 0x7d7d7d, envMapIntensity: .45 }), { mirror: 1, blur: .6 });
+    const mWall = look(std({ map: TX.concrete, roughness: .88, envMapIntensity: .8 }));
+    const mWhite = look(std({ color: 0xd6d3cc, roughness: .82, envMapIntensity: .7 }));
+    const mCeil = look(std({ map: TX.concrete, color: 0xa3a19b, roughness: .95, envMapIntensity: .7 }));
+    const mDark = look(std({ color: 0x0e1014, roughness: .45, metalness: .5 }));
+    const mSlot = basic({ color: 0xffffff, fog: false }); mSlot.color.setRGB(1.7, 1.66, 1.56);
+    const glass = new T.MeshPhysicalMaterial({ color: 0xa9c2e2, roughness: .04, metalness: 0, transparent: true, opacity: .1, depthWrite: false, envMapIntensity: .6 });
+    CITYBEAM = new T.ShaderMaterial(Object.assign({
+      uniforms: { uC: { value: new T.Color(.85, .92, 1) }, uK: { value: .42 } },
+      vertexShader: 'varying float vY, vE; void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vE = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform vec3 uC; uniform float uK; varying float vY, vE; void main(){ float a = uK * pow(vE, 1.3) * pow(vY, 1.6); gl_FragColor = vec4(uC * a, 1.0); }',
+      transparent: true, depthWrite: false, side: T.DoubleSide, fog: false
+    }, ADD1));
+    const far = basic({ map: texSkyFar(), fog: false }), city = basic({ map: texSkyCity(), fog: false, transparent: true, depthWrite: false });
+    const H0 = 6.2, RH = 5.2;
+    /* a ceiling of deep concrete beams, a lit slot running down the middle, and black rails for the spots */
+    const beams = (x0, x1, za, zb, h, step = 1.35, d = .5, w = .24) => { const z0 = Math.max(za, zb), z1 = Math.min(za, zb), n = Math.round((z0 - z1) / step); for (let i = 1; i < n; i++) { const z = lerp(z0, z1, i / n); bx(mCeil, x0, h - d, z - w / 2, x1, h, z + w / 2); } };
+    const slot = (xw, za, zb, h) => { const z0 = Math.max(za, zb) - .35, z1 = Math.min(za, zb) + .35; bx(mSlot, -xw, h - .012, z1, xw, h - .002, z0); bx(mCeil, -xw - .06, h - .32, z1, -xw, h, z0); bx(mCeil, xw, h - .32, z1, xw + .06, h, z0); };
+    const rails = (za, zb, y) => { for (const x of [-3.1, 3.1]) bx(mDark, x - .025, y - .04, Math.min(za, zb) + .5, x + .025, y + .02, Math.max(za, zb) - .5); };
+    const ML = [];
+    batchStart(g);
     /* the arrival hall, with a window on the city */
-    flat(g, mFloor, -6.5, 1.8, 6.5, -9, 0, true); flat(g, mCeil, -6.5, 1.8, 6.5, -9, H0, false);
+    roomBox('mtl', X - 6.5, X + 6.5, -9, 1.8, H0, .55, 1.1);
+    MIR.floors.push(flat(g, mFloor, -6.5, 1.8, 6.5, -9, 0, true)); flat(g, mCeil, -6.5, 1.8, 6.5, -9, H0, false);
     wallX(g, mWall, -6.7, 1.8, -9, H0, .4);
     box(g, mWall, 6.5, 0, -1, 6.9, .7, -8); box(g, mWall, 6.5, 5.4, -1, 6.9, H0, -8);
     wallX(g, mWall, 6.7, 1.8, -1, H0, .4); wallX(g, mWall, 6.7, -8, -9, H0, .4);
-    for (let z = -1; z >= -8; z -= 1.75) box(g, mDark, 6.5, .7, z - .04, 6.62, 5.4, z + .04);
+    for (let z = -1; z >= -8.01; z -= 1.75) bx(mDark, 6.5, .7, z - .04, 6.62, 5.4, z + .04);
+    bx(mDark, 6.5, .66, -8, 6.62, .74, -1); bx(mDark, 6.5, 5.36, -8, 6.62, 5.44, -1); bx(mDark, 6.5, 2.6, -8, 6.6, 2.66, -1);
     quad(g, glass, 7, 4.7, 6.6, 3.05, -4.5, -Math.PI / 2);
-    quad(g, sky, 96, 36, 46, 12, -4.5, -Math.PI / 2);
+    beams(-6.5, 6.5, 1.8, -9, H0, 1.45, .55); slot(1.2, 1.8, -9, H0);
+    ML.push({ x: X, y: H0 - .02, z: -3.85, w: 2.4, d: 9.6, k: 2.0 });
     const gw = .62, gh = 1.02, gate = new T.Shape(); roundRect(gate, -gw, .02, gw * 2, gh * 2, .34);
     const front = new T.Shape([new T.Vector2(-6.5, 0), new T.Vector2(6.5, 0), new T.Vector2(6.5, H0), new T.Vector2(-6.5, H0)]); front.holes.push(gate);
-    const fg = new T.ExtrudeGeometry(front, { depth: .5, bevelEnabled: false }); const fu = fg.attributes.uv, fp = fg.attributes.position; for (let i = 0; i < fp.count; i++) fu.setXY(i, fp.getX(i) / 2.4, fp.getY(i) / 2.4);
+    const fg = new T.ExtrudeGeometry(front, { depth: .5, bevelEnabled: false }); const fu = fg.attributes.uv, fp = fg.attributes.position; for (let i = 0; i < fp.count; i++) fu.setXY(i, fp.getX(i), fp.getY(i));
     mesh(fg, mWall, 0, 0, 1.8, g);
     const tube = new T.Shape(); roundRect(tube, -gw - .05, -.03, gw * 2 + .1, gh * 2 + .06, .38); tube.holes.push(gate);
-    mesh(new T.ExtrudeGeometry(tube, { depth: .05, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2 }), std({ color: 0xd8dde4, roughness: .4, metalness: .2 }), 0, 0, 1.75, g);
+    mesh(new T.ExtrudeGeometry(tube, { depth: .05, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2 }), look(std({ color: 0xd8dde4, roughness: .35, metalness: .3 })), 0, 0, 1.75, g);
     box(g, std({ color: 0x07080b, roughness: .9, side: T.BackSide }), -.9, 0, 2.3, .9, 2.3, 9);
-    const sign = basic({ map: texText([{ text: 'MONTRÉAL', size: 150, weight: 850, color: '#ffffff', spacing: 10 }], { w: 2048, h: 220, bg: '#000000', align: 'center', top: 170 }), blending: T.AdditiveBlending, transparent: true, depthWrite: false });
-    quad(g, sign, 6.2, .67, 0, 4.85, -8.98);   // right ahead when you step off the plane, over the way in
-    quad(g, basic({ map: texText([{ text: 'Bienvenue · Welcome', size: 46, weight: 600, color: '#ffc15e' }], { w: 1024, h: 90, bg: '#000000', align: 'center', top: 62 }), blending: T.AdditiveBlending, transparent: true, depthWrite: false }), 3.2, .28, 0, 4.25, -8.98);
-    /* four rooms in a row */
+    const sign = basic(Object.assign({ map: texText([{ text: 'MONTRÉAL', size: 150, weight: 850, color: '#ffffff', spacing: 10 }], { w: 2048, h: 220, bg: '#000000', align: 'center', top: 170 }), transparent: true, depthWrite: false }, ADD));
+    sign.color.setRGB(1.3, 1.3, 1.3);
+    quad(g, sign, 6.2, .67, 0, 4.75, -8.98);   // right ahead when you step off the plane, over the way in
+    quad(g, basic(Object.assign({ map: texText([{ text: 'Bienvenue · Welcome', size: 46, weight: 600, color: '#ffc15e' }], { w: 1024, h: 90, bg: '#000000', align: 'center', top: 62 }), transparent: true, depthWrite: false }, ADD)), 3.2, .28, 0, 4.15, -8.98);
+    /* four rooms in a row: the work of each stop on a white wall, other works across from it */
     const rooms = [[-9.6, -20], [-20.6, -31], [-31.6, -42], [-42.6, -53]];
     wallZ(g, mWall, -9.3, -6.5, 6.5, H0, .6, [-1.7, 1.7, 3.9]);
+    reveal(mDark, mDark, -9.6, -9.0, -1.7, 1.7, 3.9);
     rooms.forEach(([z0, z1], i) => {
-      flat(g, mFloor, -5.2, z0, 5.2, z1, 0, true); flat(g, mCeil, -5.2, z0, 5.2, z1, 5.2, false);
-      wallX(g, mWall, -5.4, z0, z1, 5.2, .4); wallX(g, mWall, 5.4, z0, z1, 5.2, .4);
-      wallZ(g, mWall, z1 - .3, -5.2, 5.2, 5.2, .6, [-1.6, 1.6, 3.8]);
-      for (const x of [-1.6, 1.6]) mesh(new T.BoxGeometry(.06, .02, Math.abs(z1 - z0) - 1), basic({ color: 0xf4f1ea }), x, 5.19, (z0 + z1) / 2, g);
-      box(g, std({ color: 0x1b1d22, roughness: .6 }), -5.2, 0, z1, -5.18, .1, z0); box(g, std({ color: 0x1b1d22, roughness: .6 }), 5.18, 0, z1, 5.2, .1, z0);
-      if (i % 2) bench(g, -1.1, (z0 + z1) / 2, 0); else bench(g, 1.1, (z0 + z1) / 2, 0);
-      const mid = (z0 + z1) / 2, side = i % 2 ? -1 : 1;   // the other works, on the wall across from the stop
-      deco(g, FRAME_BLACK, 20 + i * 2, 1.25, 1.6, side * 5.18, 2.05, mid + 2.6, -side * Math.PI / 2);
-      deco(g, FRAME_BLACK, 21 + i * 2, 1.7, 1.15, side * 5.18, 1.9, mid - 2.7, -side * Math.PI / 2);
+      roomBox('mtl', X - 5.2, X + 5.2, z1, z0, RH, .58, 1);
+      MIR.floors.push(flat(g, mFloor, -5.2, z0, 5.2, z1, 0, true)); flat(g, mCeil, -5.2, z0, 5.2, z1, RH, false);
+      wallX(g, mWall, -5.4, z0, z1, RH, .4); wallX(g, mWall, 5.4, z0, z1, RH, .4);
+      wallZ(g, mWall, z1 - .3, -5.2, 5.2, RH, .6, [-1.6, 1.6, 3.8]);
+      reveal(mDark, mDark, z1 - .6, z1, -1.6, 1.6, 3.8);
+      beams(-5.2, 5.2, z0, z1, RH); slot(1.05, z0, z1, RH); rails(z0, z1, 4.62);
+      ML.push({ x: X, y: RH - .02, z: (z0 + z1) / 2, w: 2.1, d: Math.abs(z1 - z0) - .7, k: 2.1 });
+      const side = i % 2 ? 1 : -1, W0 = side * 5.2;   // the stop's work hangs on this side, on a white wall standing off the concrete
+      bx(mWhite, side > 0 ? W0 - .1 : W0, .1, z1 + .8, side > 0 ? W0 : W0 + .1, 4.3, z0 - .8);
+      if (i % 2) bench(g, -1.1, (z0 + z1) / 2, 0, 'mtl'); else bench(g, 1.1, (z0 + z1) / 2, 0, 'mtl');
+      const mid = (z0 + z1) / 2, os = -side;   // the other works, on the wall across from the stop
+      deco(g, FRAME_BLACK, 20 + i * 2, 1.25, 1.6, os * 5.18, 2.0, mid + 2.6, -os * Math.PI / 2);
+      deco(g, FRAME_BLACK, 21 + i * 2, 1.7, 1.15, os * 5.18, 1.9, mid - 2.7, -os * Math.PI / 2);
     });
     /* the last room: a glass wall, and the city */
     const FZ0 = -53.6, FZ1 = -66, FW = 9, FH = 7.4;
-    flat(g, mFloor, -FW, FZ0, FW, FZ1, 0, true); flat(g, mCeil, -FW, FZ0, FW, FZ1, FH, false);
+    roomBox('mtl', X - FW, X + FW, FZ1, FZ0, FH, .5, 1.3);
+    MIR.floors.push(flat(g, mFloor, -FW, FZ0, FW, FZ1, 0, true)); flat(g, mCeil, -FW, FZ0, FW, FZ1, FH, false);
     wallX(g, mWall, -FW - .2, FZ0, FZ1, FH, .4); wallX(g, mWall, FW + .2, FZ0, FZ1, FH, .4);
     box(g, mWall, -FW, 5.2, FZ0 - .3, -5.2, FH, FZ0 + .3); box(g, mWall, 5.2, 5.2, FZ0 - .3, FW, FH, FZ0 + .3); box(g, mWall, -5.2, 5.2, FZ0 - .3, 5.2, FH, FZ0 + .3);
     box(g, mWall, -FW, 0, FZ0 - .3, -5.2, 5.2, FZ0 + .3); box(g, mWall, 5.2, 0, FZ0 - .3, FW, 5.2, FZ0 + .3);
-    for (let x = -FW; x <= FW + .01; x += 2.25) box(g, mDark, x - .05, 0, FZ1 - .08, x + .05, FH, FZ1 + .08);
-    for (const y of [0, 2.6, FH]) box(g, mDark, -FW, y - .05, FZ1 - .08, FW, y + .05, FZ1 + .08);
+    beams(-FW, FW, FZ0 + .3, FZ1, FH, 1.55, .62, .28);
+    for (let x = -FW; x <= FW + .01; x += 2.25) bx(mDark, x - .05, 0, FZ1 - .08, x + .05, FH, FZ1 + .08);
+    for (const y of [0, 2.6, FH]) bx(mDark, -FW, y - .05, FZ1 - .08, FW, y + .05, FZ1 + .08);
+    ML.push({ x: X, y: FH - .7, z: -59.8, w: 8, d: 9, k: .14 });
+    batchEnd();
     quad(g, glass, FW * 2, FH, 0, FH / 2, FZ1);
-    quad(g, sky, 150, 56, 0, 17, FZ1 - 62);
-    flat(g, basic({ color: 0x0a0d14, fog: false }), -80, FZ1 - .1, 80, FZ1 - 70, -.6, true);
-    bench(g, -2.6, -61.6, 0); bench(g, 2.6, -61.6, 0);
+    flat(g, basic({ color: 0x080b12, fog: false }), -60, FZ1 - .1, 60, FZ1 - 6, -.6, true);   // a strip of terrace, then the bank drops to the river
+    bench(g, -2.6, -61.6, 0, 'mtl'); bench(g, 2.6, -61.6, 0, 'mtl');
+    /* the city: through the glass of the last room, and through the window of the arrival hall */
+    const V1 = cityView(g, far, city, { cx: 0, cz: FZ1, ry: 0, fd: 125, cd: 58, y0: -2.2 });
+    const V2 = cityView(g, far, city, { cx: 6.6, cz: -4.5, ry: -Math.PI / 2, fd: 110, cd: 52, y0: -1.5 });
     /* snow, between the glass and the city */
     const N = LOW ? 700 : 1600, sp = new Float32Array(N * 3), sv = new Float32Array(N);
     for (let i = 0; i < N; i++) { sp[i * 3] = rnd(-40, 40); sp[i * 3 + 1] = rnd(-1, 30); sp[i * 3 + 2] = rnd(FZ1 - 30, FZ1 - 1); sv[i] = rnd(.6, 1.6); }
     const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(sp, 3));
-    const snow = new T.Points(sg, new T.PointsMaterial({ size: .16, map: TX.glow, color: 0xe8efff, transparent: true, opacity: .85, depthWrite: false, fog: false }));
+    const snow = new T.Points(sg, new T.PointsMaterial(Object.assign({ size: .16, map: TX.glow, color: 0xe8efff, transparent: true, opacity: .85, depthWrite: false, fog: false }, ADD)));
     g.add(snow); MTL.snow = snow;
+    const hsl = new T.Color();
     ticks.push((dt, t) => {
-      if (placeNow !== 'mtl' || P < 6.6) return;
-      for (let i = 0; i < N; i++) { const k = i * 3; sp[k + 1] -= sv[i] * dt * 1.1; sp[k] += Math.sin(t * .7 + i) * dt * .25; if (sp[k + 1] < -1) sp[k + 1] = 30; }
-      sg.attributes.position.needsUpdate = true;
+      if (placeNow !== 'mtl') return;
+      const near = P > 6.6, hall = P < 4.4;
+      if (near) {
+        for (let i = 0; i < N; i++) { const k = i * 3; sp[k + 1] -= sv[i] * dt * 1.1; sp[k] += Math.sin(t * .7 + i) * dt * .25; if (sp[k + 1] < -1) sp[k + 1] = 30; }
+        sg.attributes.position.needsUpdate = true;
+      }
+      for (const V of [V1, V2]) {
+        if (V === V1 ? !near : !hall) continue;
+        const blink = (t % 1.6) < .5 ? 1 : 0;
+        for (const s of V.av) s.material.opacity = blink * .95;
+        V.beams.forEach((b, i) => { b.rotation.y = t * .55 + i * Math.PI; });
+        if (V.lights) { const n = V.cols.length / 3; for (let i = 0; i < n; i++) { hsl.setHSL((t * .03 + i / n * .35) % 1, .75, .62); V.cols[i * 3] = hsl.r; V.cols[i * 3 + 1] = hsl.g; V.cols[i * 3 + 2] = hsl.b; } V.lights.geometry.attributes.color.needsUpdate = true; }
+      }
     });
-    /* frames, black and thin; and the four artworks */
-    const look = { frame: FRAME_BLACK, frameW: .035 };
+    /* frames, black and thin; and the four artworks, on their white walls */
+    const look1 = { frame: FRAME_BLACK, frameW: .035 };
     const arts = [
-      artwork('stop3', 4, { place: 'mtl', n: { x: 1, z: 0 }, cx: X - 5.2, cz: -14.8, ceil: 5.1, label: cartel('Across the Atlantic', 'Montréal, 2025'), look }),
-      artwork('stop4', 5, { place: 'mtl', n: { x: -1, z: 0 }, cx: X + 5.2, cz: -25.8, ceil: 5.1, label: cartel('Security', 'Esch-sur-Alzette, 2026'), look }),
-      artwork('stop5', 6, { place: 'mtl', n: { x: 1, z: 0 }, cx: X - 5.2, cz: -36.8, ceil: 5.1, label: cartel('Beyond the code', 'Deloitte, 2026'), look }),
-      artwork('stop6', 7, { place: 'mtl', n: { x: -1, z: 0 }, cx: X + 5.2, cz: -47.8, ceil: 5.1, label: cartel('Building with AI', 'PolyFinances Datathon, 2026'), look })
+      artwork('stop3', 4, { place: 'mtl', n: { x: 1, z: 0 }, cx: X - 5.1, cz: -14.8, ceil: 5.1, roof: 4.6, label: cartel('Across the Atlantic', 'Montréal, 2025'), look: look1 }),
+      artwork('stop4', 5, { place: 'mtl', n: { x: -1, z: 0 }, cx: X + 5.1, cz: -25.8, ceil: 5.1, roof: 4.6, label: cartel('Security', 'Esch-sur-Alzette, 2026'), look: look1 }),
+      artwork('stop5', 6, { place: 'mtl', n: { x: 1, z: 0 }, cx: X - 5.1, cz: -36.8, ceil: 5.1, roof: 4.6, label: cartel('Beyond the code', 'Deloitte, 2026'), look: look1 }),
+      artwork('stop6', 7, { place: 'mtl', n: { x: -1, z: 0 }, cx: X + 5.1, cz: -47.8, ceil: 5.1, roof: 4.6, label: cartel('Building with AI', 'PolyFinances Datathon, 2026'), look: look1 })
     ];
     K(3.77, 'mtl', X, EYE, 1.0, 0, 0);
     K(3.9, 'mtl', X + .3, EYE, -5.2, 12, 0);
@@ -4422,14 +4954,16 @@ const Museum = (() => {
     K(7.42, 'mtl', X - .2, EYE, -52.4, -3, 0);
     K(7.86, 'mtl', X, EYE, -55.4, 0, 1);
     K(8.25, 'mtl', X, EYE, -57.6, 0, 2.5, { fin: true });
-    SKY.mtl = () => { S.fog.color.set(0x0b0e16); S.fog.density = .006; };
+    SKY.mtl = () => { S.fog.color.set(0x0b0e16); S.fog.density = .005; };
     LIGHTING.mtl = o => {
-      LIT.hemi.intensity = .2; LIT.hemi.color.set(0xc9d2e6); LIT.hemi.groundColor.set(0x16120e);
-      LIT.warm.color.set(0xfff0dc); LIT.warm.position.set(X, 4.6, Math.max(-60, o.z - 3)); LIT.warm.intensity = 10; LIT.warm.distance = 16;
-      LIT.moon.intensity = .12;
-      const k = Math.round(P), near = arts.filter(a => a && Math.abs(a.k - P) < 1.6);
-      near.slice(0, 3).forEach((a, i) => spotOn(LIT.spots[i], a, 48));
-      if (P > 7.3) { aim(LIT.spots[2], { x: X, y: 7.2, z: -57 }, { x: X, y: 0, z: -61.6 }, 3.6, 18); }
+      LIT.hemi.intensity = .04; LIT.hemi.color.set(0xc9d2e6); LIT.hemi.groundColor.set(0x16120e);
+      LIT.warm.color.set(0xffe9cf); LIT.warm.position.set(X, 4.2, Math.max(-60, o.z - 2.5)); LIT.warm.intensity = 3; LIT.warm.distance = 12;
+      LIT.moon.intensity = .1;
+      const lit = ML.map(L => [L, Math.abs(L.z - o.z)]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([L, d]) => Object.assign({}, L, { k: L.k * (1 - smooth(clamp((d - 9) / 10))) }));
+      rects(lit, 1, 0xfff4e6);
+      const near = arts.filter(a => a && Math.abs(a.k - P) < 1.6);
+      near.slice(0, 3).forEach((a, i) => spotOn(LIT.spots[i], a, 28));
+      if (P > 7.3) { aim(LIT.spots[2], { x: X, y: 7.2, z: -57 }, { x: X, y: 0, z: -61.6 }, 3.6, 6); }
     };
     return arts;
   }
@@ -4439,6 +4973,7 @@ const Museum = (() => {
     if (!R) return;
     VW = Math.max(1, stage.clientWidth || innerWidth); VH = Math.max(1, stage.clientHeight || innerHeight);
     R.setSize(VW, VH, false);
+    if (MIR.rt) { const pr = R.getPixelRatio() * .5; MIR.rt.setSize(Math.max(2, Math.round(VW * pr)), Math.max(2, Math.round(VH * pr))); }
     const asp = VW / VH; FOV = asp >= 1.15 ? 50 : lerp(68, 50, clamp((asp - .5) / .65));
     CAM.aspect = asp;
     for (const k of KEYS) {
@@ -4464,6 +4999,7 @@ const Museum = (() => {
     api.on = false;
     if (canvas && canvas.parentNode) canvas.remove();
     if (veil && veil.parentNode) veil.remove();
+    if (vig && vig.parentNode) vig.remove();
     root.classList.remove('m3d');
     try { if (R) R.dispose(); } catch (e) {}
   }
@@ -4471,7 +5007,11 @@ const Museum = (() => {
     try {
       const late = ms => new Promise((_, rej) => setTimeout(() => rej(new Error('three.js took too long')), ms));
       T = await Promise.race([import('three'), late(12000)]);
-      const { RoomEnvironment } = await Promise.race([import('three/addons/environments/RoomEnvironment.js'), late(8000)]);
+      const [{ RoomEnvironment }, RAL] = await Promise.all([
+        Promise.race([import('three/addons/environments/RoomEnvironment.js'), late(8000)]),
+        Promise.race([import('three/addons/lights/RectAreaLightUniformsLib.js'), late(8000)]).catch(() => null)
+      ]);
+      if (RAL && RAL.RectAreaLightUniformsLib) { RAL.RectAreaLightUniformsLib.init(); RECT = true; }
       LOW = TAP || (navigator.hardwareConcurrency || 8) <= 4 || Math.min(innerWidth, innerHeight) < 520;
       canvas = document.createElement('canvas'); canvas.className = 'museum'; canvas.setAttribute('aria-hidden', 'true');
       R = new T.WebGLRenderer({ canvas, antialias: !LOW, alpha: true, powerPreference: 'high-performance', stencil: false });
@@ -4480,27 +5020,59 @@ const Museum = (() => {
       R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.08;
       R.setClearColor(0x000000, 0);
       S = new T.Scene(); S.fog = new T.FogExp2(0x0a1226, .004);
-      const pm = new T.PMREMGenerator(R); S.environment = pm.fromScene(new RoomEnvironment(), .04).texture; S.environmentIntensity = .32; pm.dispose();
+      const pm = new T.PMREMGenerator(R); ENV.base = S.environment = pm.fromScene(new RoomEnvironment(), .04).texture; S.environmentIntensity = .32; pm.dispose();   // (the cabin's light; the museums bake their own below)
       CAM = new T.PerspectiveCamera(50, 1, .05, 5000); S.add(CAM);
       _v = new T.Vector3();
       PUNCH = basic({ color: 0x000000, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.ZeroFactor, blendDst: T.ZeroFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.ZeroFactor, fog: false });
-      texGlow(); texBoards(); await pause(); texStone(); await pause(); texPave(); await pause(); texDoor(); await pause(); texConcrete(); await pause(); texPolished();
-      TX.navy = texPaint([44, 66, 108], 3, 512);
+      /* light that adds up and never covers the photos: the color adds, the alpha stays as it was */
+      ADD = { blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor };
+      ADD1 = Object.assign({}, ADD, { blendSrc: T.OneFactor });
+      AOU.A = { value: Array.from({ length: 8 }, () => new T.Vector4(1, -1, 1, -1)) }; AOU.B = { value: Array.from({ length: 8 }, () => new T.Vector4(0, 0, 0, 1)) };
+      MIR.m.value = new T.Matrix4();
+      if (!LOW) {
+        MIR.rt = new T.WebGLRenderTarget(16, 16, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter });
+        MIR.tex.value = MIR.rt.texture; MIR.cam = new T.PerspectiveCamera();
+        MIR.v = { cp: new T.Vector3(), rot: new T.Matrix4(), look: new T.Vector3(), tgt: new T.Vector3(), plane: new T.Plane(), clip: new T.Vector4(), q: new T.Vector4() };
+        MIR.on = true;
+      }
+      const tm = api.tm = [['start', Date.now()]], bar = $('opening'), mark = n => { tm.push([n, Date.now()]); if (bar) bar.style.setProperty('--p', Math.min(1, .12 + tm.length / 15).toFixed(3)); };
+      texGlow(); texBlob(); texStone(); mark('stone'); await pause(); texPave(); mark('pave'); await pause(); texDoor(); mark('door'); await pause(); texConcrete(); mark('concrete'); await pause(); texPolished(); mark('polished'); await pause();
+      texHerring(); mark('herring'); await pause(); texSilk(); texMarble(); mark('silk+marble'); await pause();
       SHADOW = basic({ map: TX.shadow, transparent: true, opacity: .5, depthWrite: false, fog: false });
-      FRAME_BLACK = std({ color: 0x0d0f13, roughness: .42, metalness: .25 });
+      BLOB = basic({ map: TX.blob, transparent: true, opacity: .62, depthWrite: false, fog: false });
+      FRAME_BLACK = std({ color: 0x0d0f13, roughness: .42, metalness: .25 }); FRAME_BLACK.userData = { profile: 'flat', fw: .035 };
       MAT_WHITE = std({ color: 0xf3f0e8, roughness: .9 });
-      FRAME_GILT = std({ color: 0xb98c45, metalness: .9, roughness: .38 });
+      FRAME_GILT = std({ color: 0xc49a52, metalness: 1, roughness: .3 }); FRAME_GILT.userData = { profile: 'gilt', fw: .075 };
+      LAMP_BLACK = std({ color: 0x111215, roughness: .35, metalness: .6 }); LAMP_BRASS = std({ color: 0xb9914f, roughness: .3, metalness: 1 });
+      LAMP_LENS = basic({ color: 0xffffff, fog: false }); LAMP_LENS.color.setRGB(2.2, 2.0, 1.7);
+      BEAM = new T.ShaderMaterial(Object.assign({
+        uniforms: { uC: { value: new T.Color(1, .86, .66) }, uK: { value: .06 } },
+        vertexShader: 'varying float vY, vE; void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vE = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform vec3 uC; uniform float uK; varying float vY, vE; void main(){ float a = uK * pow(vE, 1.8) * pow(vY, 1.3) * smoothstep(0.0, .4, vY); gl_FragColor = vec4(uC * a, 1.0); }',
+        transparent: true, depthWrite: false, side: T.DoubleSide, fog: false
+      }, ADD1));
       rig();
-      buildLux(); await pause(); buildCabin(); await pause(); buildMtl();
+      buildLux(); mark('lux'); await pause(); buildCabin(); mark('cabin'); await pause(); buildMtl(); mark('mtl');
       G.out = CAB.out;
       KEYS.sort((a, b) => a.P - b.P);
       world.insertBefore(canvas, world.firstChild);
       veil = document.createElement('div'); veil.className = 'museum-veil'; veil.setAttribute('aria-hidden', 'true'); canvas.after(veil);
+      vig = document.createElement('div'); vig.className = 'museum-vig'; vig.setAttribute('aria-hidden', 'true'); veil.after(vig);
       api.on = true;
       root.classList.add('m3d');
       resize();
+      /* each place's own light, baked once: Luxembourg's galleries, the cabin, Montréal's rooms */
+      if (!LOW) {
+        const pmg = new T.PMREMGenerator(R);
+        bakeEnv(pmg, 'lux', { x: 0, y: 2.4, z: -16 }, .5); mark('env lux'); await pause();
+        bakeEnv(pmg, 'mtl', { x: MTL.X, y: 2.4, z: -25 }, 5); mark('env mtl');
+        pmg.dispose();
+      } else { ENV.lux = ENV.mtl = ENV.base; ENVK.lux = .75; ENVK.mtl = .6; }   // phones: the neutral studio light everywhere, no time spent baking
+      ENV.cabin = ENV.base;   // the cabin keeps the neutral studio light: white panels, soft and even
+      placeNow = '';
       cur = pose(P); setPlace(cur.place); applyPose(cur);
       try { R.compile(S, CAM); } catch (e) {}
+      mark('compile');
       Ticker.add(loop);
       return true;
     } catch (e) {
