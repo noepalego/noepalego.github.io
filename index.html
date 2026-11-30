@@ -577,6 +577,10 @@ html.loading .opening{display:flex}
 .opening::after{content:"";position:absolute;left:50%;top:calc(100% + 16px);width:168px;height:2px;margin-left:-84px;border-radius:2px;background:linear-gradient(90deg,var(--fire) calc(var(--p,0) * 100%),rgba(237,240,234,.14) 0);transition:background .3s}
 html.reduced .museum,html.reduced .museum-veil{display:none}
 html.reduced.m3d .scene .photo,html.reduced.m3d .atlas-box{visibility:visible!important;transform:none!important}
+/* a struggling graphics card: no blur behind the cards (it is redone every frame over the moving 3D), a denser fill instead */
+html.m3d.lite .stop .story,html.m3d.lite .stepper,html.m3d.lite .pill,html.m3d.lite .kicker,html.m3d.lite .pass{-webkit-backdrop-filter:none;backdrop-filter:none}
+html.m3d.lite .stop .story{background:linear-gradient(160deg,rgba(9,18,38,.94),rgba(5,10,22,.9))}
+html.m3d.lite .stepper,html.m3d.lite .pill{background:rgba(8,18,38,.88)}
 html.loading .intro-ui{opacity:0}
 
 /* ---------- Small screens ---------- */
@@ -1700,6 +1704,7 @@ const Sound = (() => {
    ========================================================================== */
 const Sparks = (() => {
   const c = $('sparks'), g = c.getContext('2d');
+  c.hidden = true;   // an idle full-screen layer still costs the compositor a pass every frame
   let Wd = 1, Ht = 1, hx = -999, hy = -999, visible = false, running = false, acc = 0, parts = [];
   function resize() { Wd = innerWidth; Ht = innerHeight; c.width = Math.round(Wd * DPR); c.height = Math.round(Ht * DPR); }
   function tick(dt, now) {
@@ -1719,11 +1724,11 @@ const Sparks = (() => {
       g.beginPath(); g.moveTo(p.x - p.vx * .03, p.y - p.vy * .03); g.lineTo(p.x, p.y); g.stroke();
     }
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    if (!parts.length && !visible) { running = false; g.clearRect(0, 0, Wd, Ht); return false; }
+    if (!parts.length && !visible) { running = false; g.clearRect(0, 0, Wd, Ht); c.hidden = true; return false; }
   }
   return {
     resize,
-    at(x, y) { hx = x; hy = y; visible = true; if (!running) { running = true; Ticker.add(tick); } },
+    at(x, y) { hx = x; hy = y; visible = true; if (!running) { running = true; c.hidden = false; Ticker.add(tick); } },
     hide() { visible = false; }
   };
 })();
@@ -2483,9 +2488,10 @@ const Flight = (() => {
    ========================================================================== */
 const Toys = (() => {
   const c = $('toys'), g = c.getContext('2d');
+  c.hidden = true;
   let W = 1, H = 1, parts = [], running = false;
   function resize() { W = innerWidth; H = innerHeight; c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
-  const run = () => { if (!running) { running = true; Ticker.add(tick); } };
+  const run = () => { if (!running) { running = true; c.hidden = false; Ticker.add(tick); } };
   function dust(x, y) {
     for (let i = 0; i < 28; i++) { const a = rnd(0, TAU), sp = rnd(60, 340); parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * .6, s: rnd(6, 16), age: 0, life: rnd(.5, 1.1) }); }
     run();
@@ -2517,7 +2523,7 @@ const Toys = (() => {
       g.beginPath(); g.arc(p.x, p.y, p.s * (1 + k * 1.5), 0, TAU); g.fill();
     }
     g.globalAlpha = 1;
-    if (!parts.length) { running = false; g.clearRect(0, 0, W, H); return false; }
+    if (!parts.length) { running = false; g.clearRect(0, 0, W, H); c.hidden = true; return false; }
   }
   return { resize, dust, confetti };
 })();
@@ -3479,24 +3485,27 @@ const Museum = (() => {
     return addB(mat, g);
   }
   function mergeGeos(list) {
-    const parts = list.map(g => g.index ? g.toNonIndexed() : g);
+    const parts = list.map(g => g.index ? g.toNonIndexed() : g), colored = parts.some(g => g.attributes.color);
     let n = 0; for (const g of parts) n += g.attributes.position.count;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = colored ? new Float32Array(n * 3).fill(1) : null;
     let o = 0;
     for (const g of parts) {
       const c = g.attributes.position.count;
       pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
       if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
+      if (col && g.attributes.color) col.set(g.attributes.color.array, o * 3);
       o += c;
     }
     for (const g of list) g.dispose(); for (const g of parts) g.dispose();
     const out = new T.BufferGeometry();
     out.setAttribute('position', new T.BufferAttribute(pos, 3)); out.setAttribute('normal', new T.BufferAttribute(nor, 3)); out.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    if (col) out.setAttribute('color', new T.BufferAttribute(col, 3));
     out.computeBoundingSphere(); return out;
   }
+  /* (flat things on the floor and the walls, shadows and pools of light, are left out of the floor's reflection: layer 1) */
   function batchEnd() {
     const B = BATCH; BATCH = null; if (!B) return;
-    for (const [mat, list] of B.by) { const m = new T.Mesh(mergeGeos(list), mat); m.matrixAutoUpdate = false; B.parent.add(m); }
+    for (const [mat, list] of B.by) { const m = new T.Mesh(mergeGeos(list), mat); m.matrixAutoUpdate = false; if (mat === SHADOW || mat === POOL || mat === BLOB) m.layers.set(1); if (mat === BLOB) m.renderOrder = -1; B.parent.add(m); }
   }
 
   /* ---------- soft shadows where surfaces meet, and reflections in the floors ----------
@@ -3547,16 +3556,19 @@ const Museum = (() => {
     'reflectedLight.directDiffuse *= mix(1.0, ambientOcclusion, .6);',
     'reflectedLight.indirectSpecular *= aoSpec(saturate(dot(geometryNormal, geometryViewDir)), ambientOcclusion, roughnessFactor);'
   ].join('\n');
+  /* (the relief of the floor ripples the reflection a little; with the mirror off, uMir is 0 and nothing is read) */
   const GL_MIR_F = [
-    '{ vec2 mu = vMir.xy / vMir.w; float rg = roughnessFactor; float bl = uMirB + rg * 3.0;',
+    'if (uMir > 0.0) { vec2 mu = vMir.xy / vMir.w + (normal.xy - nonPerturbedNormal.xy) * .045; float rg = roughnessFactor; float bl = uMirB + rg * 3.0;',
     '  vec2 o = vec2(.0032, .0024) * (1.0 + rg * 3.0);',
     '  vec3 rc = texture2D(tMir, mu, bl).rgb * .36 + (texture2D(tMir, mu + o, bl).rgb + texture2D(tMir, mu - o, bl).rgb + texture2D(tMir, mu + vec2(-o.y, o.x), bl).rgb + texture2D(tMir, mu + vec2(o.y, -o.x), bl).rgb) * .16;',
     '  float fr = .07 + .93 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 4.0);',
     '  outgoingLight += rc * uMir * fr * (1.0 - .8 * rg) * mix(1.0, ambientOcclusion, .5); }'
   ].join('\n');
-  /* a lit material that takes the soft corners (and, with o.mirror, the floor's reflection) */
+  /* the textures made on the GPU carry the roughness in the alpha of their color */
+  const GL_RA = 'float roughnessFactor = roughness;\n#ifdef USE_MAP\n  roughnessFactor *= texture2D( map, vMapUv ).a;\n#endif';
+  /* a lit material that takes the soft corners (with o.mirror, the floor's reflection; with o.ra, its roughness from the map) */
   function look(m, o = {}) {
-    const mir = LOW ? 0 : o.mirror || 0;
+    const mir = LOW ? 0 : o.mirror || 0, ra = !!o.ra;
     if (mir) { m.userData.mir = { value: mir }; m.userData.mir0 = mir; MIR.mats.push(m); }
     m.onBeforeCompile = sh => {
       sh.uniforms.uRoomA = AOU.A; sh.uniforms.uRoomB = AOU.B;
@@ -3568,8 +3580,9 @@ const Museum = (() => {
         .replace('#include <common>', '#include <common>\n' + GL_AO + (mir ? '\nuniform sampler2D tMir; uniform float uMir, uMirB; varying vec4 vMir;' : ''))
         .replace('#include <aomap_fragment>', GL_AO_F)
         .replace('#include <opaque_fragment>', (mir ? GL_MIR_F : '') + '\n#include <opaque_fragment>');
+      if (ra) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', GL_RA);
     };
-    m.customProgramCacheKey = () => mir ? 'np-ao-mir' : 'np-ao';
+    m.customProgramCacheKey = () => (mir ? 'np-ao-mir' : 'np-ao') + (ra ? '-ra' : '');
     return m;
   }
   /* the mirrored view: a camera under the floor, with its near plane on the floor (oblique clipping) */
@@ -3643,11 +3656,11 @@ const Museum = (() => {
     const a = Object.assign({ id: stopId, k, sc, photo, look: look || {}, corners: null, shown: null, span: 1.7 }, wall);
     a.group = new T.Group(); G[a.place].add(a.group);
     a.quad = new T.Mesh(new T.PlaneGeometry(1, 1), PUNCH); a.group.add(a.quad);
-    a.proxy = basic({ color: 0x1b2a44 });
+    a.proxy = basic({ color: 0x1b2a44, map: BLANK });   // (a blank map from the start: the photo arriving later needs no new shader)
     const img = photo.querySelector('img');
     if (img) {
       const src = img.currentSrc || img.src;
-      new T.TextureLoader().setCrossOrigin('anonymous').load(src, tx => { tx.colorSpace = T.SRGBColorSpace; a.proxy.map = tx; a.proxy.color.set(0xffffff); a.proxy.needsUpdate = true; a.tex = tx; fitProxy(a); }, undefined, () => {});
+      new T.TextureLoader().setCrossOrigin('anonymous').load(src, tx => { tx.colorSpace = T.SRGBColorSpace; a.proxy.map = tx; a.proxy.color.set(0xffffff); a.tex = tx; fitProxy(a); }, undefined, () => {});
     }
     ARTS.push(a); return a;
   }
@@ -3691,13 +3704,15 @@ const Museum = (() => {
     const OW = W + 2 * (mat + fw), OH = H + 2 * (mat + fw);
     mesh(new T.BoxGeometry(W + 2 * mat, H + 2 * mat, .012), mMat, 0, 0, .012, g);                  // the mat
     mesh(frameGeo(W + 2 * mat, H + 2 * mat, fw, fd, mFrame.userData.profile), mFrame, 0, 0, 0, g);   // the frame, molded
-    const sh = mesh(new T.PlaneGeometry(OW * 1.18, OH * 1.22), SHADOW, .02, -.05, .002, g); sh.renderOrder = -1; // a soft shadow on the wall
+    const sh = mesh(new T.PlaneGeometry(OW * 1.18, OH * 1.22), SHADOW, .02, -.05, .002, g); sh.renderOrder = -1; sh.layers.set(1); // a soft shadow on the wall
     a.quad.scale.set(W - .006, H - .006, 1); a.quad.position.set(0, 0, .0195);
-    if (a.label) { const l = mesh(new T.PlaneGeometry(.2, .13), a.label, OW / 2 + .2, -H / 2 + .25, .006, g); l.userData.label = true; }
+    if (a.label) { const l = mesh(new T.PlaneGeometry(.2, .13), a.label, OW / 2 + .2, -H / 2 + .25, .006, g); l.userData.label = true; l.layers.set(1); }
     /* its light: a spot on a stem from the ceiling, aimed at it, and the faint cone of its beam */
     const lift = (a.ceil || 4.6) - .25, roof = a.roof || lift + .3;
     const Fp = new T.Vector3(0, lift - a.A.y, 2.1), Tp = new T.Vector3(0, -.15, 0);
+    const keep = g.children.length;
     fixture(g, Fp, Tp, roof - a.A.y, a.look.lamp);
+    for (let i = keep; i < g.children.length; i++) g.children[i].layers.set(1);   // (too small to matter in the floor's reflection)
     if (!LOW) beam(g, Fp.clone().add(new T.Vector3(0, -.08, -.08)), Tp, Math.max(W, H) * .58 + .3);
     const c = [[-W / 2, H / 2], [W / 2, H / 2], [W / 2, -H / 2], [-W / 2, -H / 2]];
     a.corners = c.map(([x, y]) => new T.Vector3(a.A.x + a.rx * x + a.n.x * .0195, a.A.y + y, a.A.z + a.rz * x + a.n.z * .0195));
@@ -3803,10 +3818,42 @@ const Museum = (() => {
     ENV[place] = rt.texture;
   }
   const SKY = {};
-  let lastT = 0, needs = true;
-  function loop(dt) {
+  /* ---------- keeping it smooth: the resolution follows the graphics card ----------
+     The time between frames is watched against the screen's own rhythm. When frames keep coming late, the
+     3D draws at a lower resolution (the browser scales it up), the blur behind the cards goes, and at the
+     lowest step the floors stop reflecting. When there is room again, it climbs back, slowly. */
+  const Q = { k: 1, pr: 1, base: 0, ema: 0, slow: 0, fast: 0, hold: 0, n: 0, last: 0, t: 0, cap: 1, capT: 0, upAt: -99 };
+  function setQuality(k) {
+    Q.k = clamp(k, .5, 1);
+    R.setPixelRatio(Q.pr * Q.k); R.setSize(VW, VH, false);
+    if (MIR.rt) { const pr = R.getPixelRatio() * .5; MIR.rt.setSize(Math.max(2, Math.round(VW * pr)), Math.max(2, Math.round(VH * pr))); }
+    if (GLOWPTS) GLOWPTS.uniforms.uScale.value = VH * R.getPixelRatio() / (2 * Math.tan(FOV * D2R / 2));
+    root.classList.toggle('lite', Q.k < .86);
+    const mir = !!MIR.rt && Q.k > .6;
+    if (mir !== MIR.on) { MIR.on = mir; for (const m of MIR.mats) m.userData.mir.value = mir ? m.userData.mir0 : 0; }
+  }
+  function adapt(dt, now) {
+    const gap = Q.last ? now - Q.last : 0; Q.last = now;
+    if (document.hidden || gap > 250 || veilAt(P) > .5) return;   /* a background tab, a stall, a cut between places: they say nothing about the card */
+    const f = gap / 1000;
+    if (!f) return;
+    Q.base = Q.base ? Math.min(f, Q.base + (f - Q.base) * .002) : f;
+    Q.ema = Q.ema ? Q.ema + (f - Q.ema) * .06 : f;
+    if (++Q.n < 120) return;
+    Q.t += f; Q.hold = Math.max(0, Q.hold - f);
+    if (Q.capT > 0 && (Q.capT -= f) <= 0) Q.cap = 1;
+    const slow = Q.ema > Math.max(Q.base * 1.4, 1 / 48), fast = Q.ema < Math.max(Q.base * 1.12, 1 / 72);
+    Q.slow = slow ? Q.slow + f : Math.max(0, Q.slow - f * .5);
+    Q.fast = fast ? Q.fast + f : 0;
+    if (Q.slow > 1.4 && Q.k > .5) {
+      if (Q.t - Q.upAt < 8) { Q.cap = Q.k - .05; Q.capT = 60; }   /* that step up was one too many: stay under it for a minute */
+      setQuality(Q.k - .15); Q.slow = Q.fast = 0; Q.ema = Q.base; Q.hold = 6;
+    } else if (Q.fast > 5 && Q.hold <= 0 && Q.k < 1 && Math.min(1, Q.k + .1) <= Q.cap + 1e-6) { setQuality(Math.min(1, Q.k + .1)); Q.fast = 0; Q.hold = 2; Q.upAt = Q.t; }
+  }
+  function loop(dt, now) {
     if (!api.on) return false;
     clock += dt;
+    adapt(dt, now);
     const o = cur = pose(P);
     setPlace(o.place);
     for (const f of ticks) f(dt, clock, o);
@@ -3818,6 +3865,35 @@ const Museum = (() => {
     veil.style.opacity = v > .002 ? v.toFixed(3) : '0';
     if (MIR.on && placeNow !== 'cabin' && v < .985) mirrorPass();
     R.render(S, CAM);
+  }
+  /* ---------- no stutter on the way: everything compiled and uploaded behind the loading screen ----------
+     A shader is compiled the first time it draws (on Windows, really only then), and a texture is sent to the
+     graphics card the first time it shows: boarding the plane used to freeze for 180 ms, the flight for 100.
+     So every material is compiled up front, for the screen and for the floor's reflection, in parallel where the
+     browser can; then each place is drawn once with everything in it shown. */
+  async function warm() {
+    const extra = new T.Group(); S.add(extra);
+    for (const a of ARTS) { const m = new T.Mesh(a.quad.geometry, a.proxy); extra.add(m); }   /* the photos' stand-ins, not in the scene yet */
+    try { await R.compileAsync(S, CAM); } catch (e) {}
+    if (MIR.rt) { R.setRenderTarget(MIR.rt); try { await R.compileAsync(S, MIR.cam); } catch (e) {} R.setRenderTarget(null); }
+    S.remove(extra);
+  }
+  function warmDraw() {
+    const keepP = P, shown = [], culled = [];
+    S.traverse(o => { if (!o.visible) { o.visible = true; shown.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+    for (const place of ['lux', 'cabin', 'mtl']) {
+      const k = KEYS.find(q => q.place === place && q.rest) || KEYS.find(q => q.place === place);
+      P = k.P; const o = pose(P); placeNow = ''; setPlace(place); applyPose(o); light(o);
+      for (const proxy of [false, true]) {
+        for (const a of ARTS) a.quad.material = proxy ? a.proxy : PUNCH;
+        if (MIR.on && place !== 'cabin') mirrorPass();
+        R.render(S, CAM);
+      }
+    }
+    for (const a of ARTS) { a.quad.material = a.proxy; a.shown = null; }
+    for (const o of shown) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+    P = keepP; placeNow = '';
   }
 
   /* ---------- textures, painted on canvases (nothing to download) ---------- */
@@ -3857,48 +3933,318 @@ const Museum = (() => {
     const c = paint(S, S, (x, y, o) => { const u = x / S * s, v = y / S * s, k = 1 + samp(f, s, u, v) * .085 + samp(f2, s, u, v) * .035; o[0] = rgb[0] * k; o[1] = rgb[1] * k; o[2] = rgb[2] * k; });
     return toTex(c, true, 1 / tileM);
   }
-  /* oak boards, 15 cm wide, staggered joints; also a roughness map and a bump map */
-  function texBoards() {
-    const S = LOW ? 512 : 1024, tileM = 2.4, rows = 16, rowH = S / rows, px = S / tileM, rand = mulberry32(11);
-    const rowsDef = [];
-    for (let r = 0; r < rows; r++) {
-      const joints = []; let x = rand() * tileM;
-      for (let i = 0; i < 3; i++) { joints.push(x % tileM); x += .7 + rand() * .55; }
-      joints.sort((a, b) => a - b);
-      rowsDef.push({ joints, tones: joints.map(() => .78 + rand() * .4), seeds: joints.map(() => rand() * 200) });
+  /* ---------- textures painted on the GPU ----------
+     Each material is a small fragment shader drawn once into a texture: its color (with the roughness in
+     the alpha) and its height, from which one shared shader works out the relief (normal) map. Sharper than
+     painting pixels in JavaScript, and quicker: the floors are 2048 px. The noise comes from two small
+     textures made here once, so the shaders stay short (on Windows a shader is really compiled the first
+     time it draws, and a long one costs a lot). Every pattern tiles: the noise is periodic. */
+  const GX = { nt: null, norm: null, mats: {}, quad: null, scene: null, cam: null };
+  function genNoise() {
+    const S = 256, half = T.DataUtils.toHalfFloat, rand = mulberry32(1234);
+    /* periodic gradient noise with 4, 8, 16 and 32 cells across, one per channel: one lookup gives four octaves */
+    const nd = new Uint16Array(S * S * 4);
+    for (let ch = 0; ch < 4; ch++) {
+      const c = 4 << ch, gx = new Float32Array(c * c), gy = new Float32Array(c * c);
+      for (let i = 0; i < c * c; i++) { const a = rand() * TAU; gx[i] = Math.cos(a); gy[i] = Math.sin(a); }
+      for (let y = 0; y < S; y++) {
+        const py = (y + .5) / S * c, iy = Math.floor(py), fy = py - iy, j0 = iy % c, j1 = (iy + 1) % c, v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+        for (let x = 0; x < S; x++) {
+          const px = (x + .5) / S * c, ix = Math.floor(px), fx = px - ix, i0 = ix % c, i1 = (ix + 1) % c, u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+          const a = gx[j0 * c + i0] * fx + gy[j0 * c + i0] * fy, b = gx[j0 * c + i1] * (fx - 1) + gy[j0 * c + i1] * fy;
+          const d = gx[j1 * c + i0] * fx + gy[j1 * c + i0] * (fy - 1), e = gx[j1 * c + i1] * (fx - 1) + gy[j1 * c + i1] * (fy - 1);
+          const ab = a + (b - a) * u, de = d + (e - d) * u;
+          nd[(y * S + x) * 4 + ch] = half((ab + (de - ab) * v) * 1.414);
+        }
+      }
     }
-    const gs = 256, gr = field(gs, NZ3, 4, 3), gr2 = field(gs, NZ4, 9, 2);
-    const [col, rough] = paint(S, S, (x, y, o) => {
-      const r = Math.min(rows - 1, (y / rowH) | 0), yy = y - r * rowH, xm = x / px, R = rowsDef[r], J = R.joints;
-      let b = J.length - 1; for (let i = 0; i < J.length; i++) if (xm < J[i]) { b = (i + J.length - 1) % J.length; break; }
-      const tone = R.tones[b], seed = R.seeds[b];
-      const g1 = samp(gr, gs, (xm + seed) * 9, (r * 2.3 + yy / rowH) * 70), g2 = samp(gr2, gs, (xm + seed) * 30, yy * 1.7 + r * 40);
-      let k = tone * (1 + g1 * .22 + g2 * .08);
-      let dj = 9; for (const j of J) dj = Math.min(dj, Math.abs(xm - j), Math.abs(xm - j - tileM), Math.abs(xm - j + tileM));
-      const gap = yy < 1.4 || dj * px < 1.1;
-      if (gap) k *= .28;
-      o[0] = 150 * k; o[1] = 100 * k; o[2] = 62 * k;
-      o[3] = gap ? 240 : 88 + (tone - 1) * 60 + g1 * 30;
-    }, true);
-    TX.boards = toTex(col, true, 1 / tileM); TX.boardsR = toTex(rough, false, 1 / tileM);
+    /* cells, 32 across: the distance to the nearest point and the gap to the second nearest; and each cell's own number */
+    const C = 32, pt = new Float32Array(C * C * 2), cid = new Float32Array(C * C), wd = new Uint16Array(S * S * 4), id = new Uint8Array(S * S * 4);
+    for (let i = 0; i < C * C; i++) { pt[i * 2] = rand(); pt[i * 2 + 1] = rand(); cid[i] = rand(); }
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const p = (x + .5) / S * C, q = (y + .5) / S * C, ix = Math.floor(p), iy = Math.floor(q);
+      let d1 = 9, d2 = 9, best = 0;
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const k = ((iy + j + C) % C) * C + (ix + i + C) % C, dx = ix + i + pt[k * 2] - p, dy = iy + j + pt[k * 2 + 1] - q, d = Math.sqrt(dx * dx + dy * dy);
+        if (d < d1) { d2 = d1; d1 = d; best = k; } else if (d < d2) d2 = d;
+      }
+      const o = (y * S + x) * 4;
+      wd[o] = half(d1); wd[o + 1] = half(d2 - d1); id[o] = Math.round(cid[best] * 255); id[o + 3] = 255;
+    }
+    const tN = new T.DataTexture(nd, S, S, T.RGBAFormat, T.HalfFloatType), tW = new T.DataTexture(wd, S, S, T.RGBAFormat, T.HalfFloatType), tI = new T.DataTexture(id, S, S, T.RGBAFormat, T.UnsignedByteType);
+    for (const t of [tN, tW, tI]) { t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = t.minFilter = t === tI ? T.NearestFilter : T.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; }
+    return { tN, tW, tI };
   }
-  /* cut limestone for the façade: blocks 50 cm high */
-  function texStone() {
-    const S = LOW ? 512 : 1024, tileM = 4, rows = 8, rowH = S / rows, px = S / tileM, rand = mulberry32(23);
-    const rowsDef = [];
-    for (let r = 0; r < rows; r++) { const joints = []; let x = rand() * 1.3; while (x < tileM + 1.4) { joints.push(x % tileM); x += .95 + rand() * .6; } joints.sort((a, b) => a - b); rowsDef.push({ joints, tones: joints.map(() => .86 + rand() * .2) }); }
-    const s = 256, f = field(s, NZ, 7, 5), f2 = field(s, NZ2, 30, 2);
-    const [col, hgt] = paint(S, S, (x, y, o) => {
-      const r = Math.min(rows - 1, (y / rowH) | 0), yy = y - r * rowH, xm = x / px, R = rowsDef[r], J = R.joints;
-      let b = J.length - 1; for (let i = 0; i < J.length; i++) if (xm < J[i]) { b = (i + J.length - 1) % J.length; break; }
-      let dj = 9; for (const j of J) dj = Math.min(dj, Math.abs(xm - j), Math.abs(xm - j - tileM), Math.abs(xm - j + tileM));
-      const edge = Math.min(yy, rowH - yy, dj * px), joint = edge < 2.2;
-      const n1 = samp(f, s, x / S * s, y / S * s), n2 = samp(f2, s, x / S * s, y / S * s);
-      let k = R.tones[b] * (1 + n1 * .16 + n2 * .06) * (edge < 7 ? .92 + edge / 90 : 1);
-      if (joint) k *= .62;
-      o[0] = 206 * k; o[1] = 192 * k; o[2] = 166 * k; o[3] = joint ? 40 : 150 + n1 * 60;
-    }, true);
-    TX.stone = toTex(col, true, 1 / tileM); TX.stoneB = toTex(hgt, false, 1 / tileM);
+  const GL_GEN = [
+    'uniform float uMode; uniform vec2 uAsp; uniform sampler2D tN, tW, tI;',
+    'varying vec2 vUv;',
+    'uint hu(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }',
+    'float hf(vec2 p) { uvec2 q = uvec2(ivec2(floor(p)) + 65536); return float(hu(q.x + hu(q.y + 0x9e3779b9u))) * (1.0 / 4294967295.0); }',
+    'vec4 N(vec2 p) { return texture2D(tN, p); }',                                                    /* noise: 4, 8, 16, 32 cells per unit, about -1..1 */
+    'float fb(vec2 p) { return dot(N(p), vec4(.5, .25, .125, .0625)) * 1.07; }',                       /* four octaves, 4 cells per unit at the coarsest */
+    'float nz(vec2 p) { return N(p * .03125).a; }',                                                   /* one cell per unit (repeats every 32) */
+    'vec3 W(vec2 p) { vec2 d = texture2D(tW, p).rg; return vec3(d.x, texture2D(tI, p).r, d.y); }',      /* cells, 32 per unit: nearest, its number, second - nearest */
+    'vec3 lin(vec3 c) { return pow(clamp(c, 0., 255.) / 255., vec3(2.2)); }',
+    'float sat(float x) { return clamp(x, 0., 1.); }'
+  ].join('\n');
+  /* mode 0: the color (linear: the target stores it as sRGB) and the roughness; mode 1: the height in mm, in two bytes */
+  const GL_GEN_MAIN = [
+    'void main() {',
+    '  if (uMode < .5) { gl_FragColor = albedo(vUv); return; }',
+    '  float h = clamp((height(vUv) + 16.) / 18., 0., 1.) * 65535.;',
+    '  gl_FragColor = vec4(floor(h / 256.) / 255., mod(h, 256.) / 255., 0., 1.);',
+    '}'
+  ].join('\n');
+  const GL_GEN_NORMAL = [
+    'uniform sampler2D tH; uniform vec2 uStep, uSize;',      /* uStep: one texel; uSize: the texture's size in meters */
+    'varying vec2 vUv;',
+    'float hm(vec2 p) { vec4 c = texture2D(tH, p); return (c.r * 65280. + c.g * 255.) / 65535. * 18. - 16.; }',
+    'void main() {',
+    '  float dx = (hm(vUv + vec2(uStep.x, 0.)) - hm(vUv - vec2(uStep.x, 0.))) / (2. * uStep.x * uSize.x * 1000.);',
+    '  float dy = (hm(vUv + vec2(0., uStep.y)) - hm(vUv - vec2(0., uStep.y))) / (2. * uStep.y * uSize.y * 1000.);',
+    '  gl_FragColor = vec4(normalize(vec3(-dx, -dy, 1.)) * .5 + .5, 1.);',
+    '}'
+  ].join('\n');
+  const GEN = {};
+  /* herringbone oak, planks 9 x 54 cm at 45 degrees, varnished; the pattern three times over each way */
+  GEN.herr = { tile: 6 * Math.SQRT2 * 3 * .09, code: `
+    const float NP = 6., RP = 3.;
+    vec3 HS; float HH;
+    vec2 plank(vec2 uv) {
+      float TW = NP * 1.41421356 * RP, P2 = 2. * NP * RP;
+      float X = uv.x * TW, Y = uv.y * TW, a = (X + Y) * .70710678, b = (Y - X) * .70710678;
+      float cx = floor(a), cy = floor(b), m = floor((cx - cy + NP) / (2. * NP)), xl = cx - 2. * NP * m, al = a - 2. * NP * m;
+      HH = step(0., xl - cy);
+      float k = HH > .5 ? cy : xl;
+      vec2 lc = HH > .5 ? vec2(al - k, b - k) : vec2(b - (k + 1.), al - k);
+      float A0 = k + 2. * NP * m, B0 = HH > .5 ? k : k + 1., s = mod(A0 + B0, P2), d = mod(A0 - B0, P2);
+      HS = vec3(hf(vec2(s * 3. + (HH > .5 ? 1. : 2.), d + 101.)), hf(vec2(d * 5. + 11., s + 3.)), hf(vec2(s + 7., d * 3. + 1.)));
+      return lc;
+    }
+    float edge(vec2 lc) { return min(min(lc.y, 1. - lc.y), min(lc.x, NP - lc.x)); }
+    vec4 albedo(vec2 uv) {
+      vec2 lc = plank(uv); float u = lc.x, v = lc.y, sd = HS.y * 61.;
+      float w = nz(vec2(u * .5 + sd, sd)) * .8 + nz(vec2(u * 1.9 + sd, 3.)) * .2;
+      float ring = fract((v + w * .32) * (4. + HS.z * 5.));
+      float late = smoothstep(.5, .9, ring) * (1. - smoothstep(.93, 1., ring));
+      float fig = nz(vec2(u * 2.4 + sd, v * 14.));
+      float pore = smoothstep(.2, .8, nz(vec2(u * 8. + sd, v * 13. + 40.)));
+      float ray = smoothstep(.45, .85, nz(vec2(u * 3.5 + sd * 2., v * 6. + 9.)));
+      vec3 oak = mix(vec3(160., 108., 68.), vec3(126., 80., 50.), HS.z) * (.74 + HS.x * .4);
+      vec3 c = oak * (1. + fig * .07) * (1. - late * .18) * (1. - pore * .11) * (1. + ray * .07);
+      c *= HH > .5 ? 1.05 : .93;
+      float e = edge(lc), gap = 1. - smoothstep(.018, .032, e), bev = 1. - smoothstep(.032, .085, e);
+      c *= mix(1., .84, bev) * mix(1., .3, gap);
+      float wear = fb(uv * 2.);
+      return vec4(lin(c), sat(mix(.3, .44, HS.y) + pore * .1 + late * .04 + wear * .12 + gap * .5 + bev * .06));
+    }
+    float height(vec2 uv) {
+      vec2 lc = plank(uv); float e = edge(lc);
+      float h = -1.1 * (1. - smoothstep(0., .085, e)) - .7 * (1. - smoothstep(0., .03, e));
+      h += .2 * (1. - pow(2. * lc.y - 1., 2.)) + (HS.x - .5) * .25;
+      return h - .012 * smoothstep(.2, .8, nz(vec2(lc.x * 8. + HS.y * 61., lc.y * 13. + 40.)));
+    }` };
+  /* polished concrete: aggregate cut open by the polishing, a saw cut every 3 m, a few stains */
+  GEN.pol = { tile: 3, code: `
+    float cut(vec2 uv) { return min(min(uv.x, 1. - uv.x), min(uv.y, 1. - uv.y)) * 3.; }
+    vec4 albedo(vec2 uv) {
+      float m = fb(uv), m2 = fb(uv * 6.);
+      vec3 vo = W(uv * 5.);
+      float chip = (1. - smoothstep(.22, .32, vo.x)) * step(.62, vo.y);
+      vec3 c = vec3(110., 111., 114.) * (1. + m * .17 + m2 * .05);
+      c = mix(c, mix(vec3(78., 78., 82.), vec3(162., 156., 146.), fract(vo.y * 7.31)), chip * .55);
+      float sp = hf(uv * 700.);
+      c *= 1. + (sp - .5) * .16 * step(.55, hf(uv * 700. + 31.));
+      float stain = smoothstep(.22, .6, fb(uv + .37));
+      c *= 1. - stain * .1;
+      float j = 1. - smoothstep(.0018, .0035, cut(uv));
+      c *= 1. - j * .62;
+      float swirl = fb(uv * 2. + .5) * .5 + .5;
+      return vec4(lin(c), sat(.16 + swirl * .1 + m2 * .05 + stain * .09 + j * .6 + chip * .02));
+    }
+    float height(vec2 uv) { return -3. * (1. - smoothstep(.0016, .0042, cut(uv))) - .35 * step(.985, hf(uv * 900.)); }` };
+  /* board-formed concrete: 20 cm boards with their grain printed in, tie holes every 60 cm, small air holes */
+  GEN.con = { tile: 2.4, code: `
+    float YY, BH, BH2;
+    void board(vec2 uv) { float y = uv.y * 12.; YY = fract(y); BH = hf(vec2(floor(y), 3.)); BH2 = hf(vec2(floor(y), 9.)); }
+    float tie(vec2 uv) { return length(mod(uv * 2.4, .6) - .3); }
+    float grain(vec2 uv) { return N(vec2(uv.x * 2., YY * .4 + BH)).g * .6 + N(vec2(uv.x * 4., YY * .9 + BH * 3.)).a * .4; }
+    vec4 albedo(vec2 uv) {
+      board(uv);
+      float n1 = fb(uv), n2 = fb(uv * 6.), g = grain(uv);
+      vec3 c = vec3(134., 133., 128.) * (.93 + BH * .12) * (1. + n1 * .12 + n2 * .05 + g * .05);
+      c *= 1. - (1. - smoothstep(.0, .025, min(YY, 1. - YY))) * .1;
+      float r = tie(uv);
+      c *= mix(.32, 1., smoothstep(.009, .012, r)) * mix(.84, 1., smoothstep(.012, .024, r));
+      vec2 m = uv * 2.4; float col = abs(mod(m.x, .6) - .3), below = mod(m.y - .3, .6);
+      c *= 1. - .09 * (1. - smoothstep(.006, .03, col)) * smoothstep(.0, .05, below) * (1. - smoothstep(.1, .5, below)) * (N(vec2(uv.x * 8., uv.y)).a * .5 + .5);
+      vec3 vb = W(uv * 3.); float bug = (1. - smoothstep(.07, .13, vb.x)) * step(.88, vb.y);
+      c *= 1. - bug * .45;
+      return vec4(lin(c), sat(.86 + n2 * .06 + bug * .1));
+    }
+    float height(vec2 uv) {
+      board(uv);
+      float h = (BH2 - .5) * .9 - .6 * (1. - smoothstep(0., .04, min(YY, 1. - YY))) + .35 * grain(uv) - 12. * (1. - smoothstep(.006, .024, tie(uv)));
+      vec3 vb = W(uv * 3.); return h - 1.5 * (1. - smoothstep(.05, .13, vb.x)) * step(.88, vb.y);
+    }` };
+  /* silk on the walls: wide and narrow stripes, watered (moire), slubs in the weft */
+  GEN.silk = { tile: .9, code: `
+    vec4 albedo(vec2 uv) {
+      float band = fract(uv.x * 6.), wide = step(band, .62), ed = min(abs(band - .62), min(band, 1. - band));
+      float moire = sin((uv.y * 6. + fb(uv) * 1.3 + uv.x * 2.) * 6.2831853 * 2.), slub = N(vec2(uv.x, uv.y * 4.)).b;
+      vec3 c = vec3(30., 51., 92.) * (wide > .5 ? 1. : .88) * (1. + moire * .012 + slub * .03) * (1. - (1. - smoothstep(.003, .009, ed)) * .1);
+      return vec4(lin(c), sat((wide > .5 ? .6 : .74) + moire * .025 + slub * .03));
+    }
+    float height(vec2 uv) {
+      float band = fract(uv.x * 6.), ed = min(abs(band - .62), min(band, 1. - band));
+      return .3 * (1. - smoothstep(0., .008, ed)) + N(vec2(uv.x, uv.y * 4.)).b * .03;
+    }` };
+  /* cut limestone for the facade: rows 50 cm high, three or four blocks to a row, recessed joints, weathered */
+  GEN.stone = { tile: 4, code: `
+    vec2 LC, SZ; float ID;
+    void block(vec2 uv) {
+      float r = floor(uv.y * 8.), yy = fract(uv.y * 8.) * .5;
+      float nb = 3. + floor(hf(vec2(r, 1.)) * 2.), x = mod(uv.x * 4. - hf(vec2(r, 2.)) * 4., 4.);
+      float w0 = .7 + hf(vec2(r, 10.)), w1 = .7 + hf(vec2(r, 11.)), w2 = .7 + hf(vec2(r, 12.)), w3 = nb > 3.5 ? .7 + hf(vec2(r, 13.)) : 0.;
+      float k = 4. / (w0 + w1 + w2 + w3); w0 *= k; w1 *= k; w2 *= k; w3 *= k;
+      float x0 = 0., bw = w0, id = 0.;
+      if (x >= w0) { x0 = w0; bw = w1; id = 1.; }
+      if (x >= w0 + w1) { x0 = w0 + w1; bw = w2; id = 2.; }
+      if (nb > 3.5 && x >= w0 + w1 + w2) { x0 = w0 + w1 + w2; bw = w3; id = 3.; }
+      LC = vec2(x - x0, yy); SZ = vec2(bw, .5); ID = hf(vec2(r * 7. + id, 33.));
+    }
+    float eg() { return min(min(LC.x, SZ.x - LC.x), min(LC.y, SZ.y - LC.y)); }
+    vec4 albedo(vec2 uv) {
+      block(uv);
+      float n1 = fb(uv * 2.), n2 = fb(uv * 8.), e = eg(); vec3 vp = W(uv * 6.);
+      vec3 c = vec3(206., 192., 166.) * (.84 + ID * .24) * (1. + n1 * .16 + n2 * .08);
+      c *= mix(.86, 1., smoothstep(.006, .05, e)) * (1. - (1. - smoothstep(.04, .1, vp.x)) * step(.8, vp.y) * .18);
+      c = mix(vec3(176., 166., 146.) * (1. + n2 * .1) * .78, c, smoothstep(.004, .007, e));
+      float grime = smoothstep(.15, .7, fb(vec2(uv.x * 2., uv.y))) * smoothstep(.3, 0., LC.y);
+      return vec4(lin(c * (1. - grime * .16)), sat(.84 + n2 * .08));
+    }
+    float height(vec2 uv) {
+      block(uv); float e = eg(); vec3 vp = W(uv * 6.);
+      return -6. * (1. - smoothstep(.004, .03, e)) - 4. * (1. - step(.006, e)) + fb(uv * 8.) * 1.1 - .9 * (1. - smoothstep(.03, .1, vp.x)) * step(.8, vp.y);
+    }` };
+  /* white marble with soft grey veins */
+  GEN.marble = { tile: .9, code: `
+    vec4 albedo(vec2 uv) {
+      vec2 q = uv + vec2(fb(uv), fb(uv + .5)) * .22;
+      float v1 = abs(sin((q.x * 2. + q.y) * 6.2831853 + fb(q) * 2.5)), v2 = abs(sin((q.x - q.y * 3.) * 6.2831853 + fb(q * 2.) * 3.)), v3 = abs(sin(q.y * 6.2831853 * 4. + fb(q * 2. + .3) * 4.));
+      float vein = sat(pow(1. - v1, 14.) + .5 * pow(1. - v2, 24.) + .25 * pow(1. - v3, 40.)), cloud = fb(uv + .25);
+      return vec4(lin(vec3(240., 238., 232.) * (1. - cloud * .05) - vec3(98., 94., 88.) * vein * .55), sat(.12 + vein * .05 + cloud * .03));
+    }
+    float height(vec2 uv) { return 0.; }` };
+  /* a Persian rug (5.4 x 3.6 m): a red field, a medallion, corner pieces, borders, the pile, the bands of a hand dye */
+  GEN.rug = { tile: 1, code: `
+    vec4 albedo(vec2 uv) {
+      vec2 S = uAsp, p = (uv - .5) * S;
+      float d = min(S.x * .5 - abs(p.x), S.y * .5 - abs(p.y));
+      vec3 red = vec3(124., 32., 34.), navy = vec3(30., 40., 72.), cream = vec3(214., 198., 162.), gold = vec3(190., 144., 74.), green = vec3(56., 80., 62.);
+      vec3 c = red;
+      if (d < .035) c = navy * .7;
+      else if (d < .055) c = cream;
+      else if (d < .3) {
+        c = navy;
+        float t = (abs(p.x) / (S.x * .5) > abs(p.y) / (S.y * .5)) ? p.y : p.x;
+        float cell = fract(t / .26 + .5) - .5, rr = length(vec2(cell * .26, d - .1775));
+        float ros = smoothstep(.07, .062, rr) - smoothstep(.045, .038, rr) * .6 + smoothstep(.02, .014, rr) * .9;
+        c = mix(c, cream, sat(ros));
+        c = mix(c, gold, smoothstep(.012, .004, abs(d - .1775 - .07 * sin(t / .26 * 6.2831853))) * (1. - sat(ros)));
+        c = mix(c, red * .9, smoothstep(.013, .006, abs(rr - .085)) * .7);
+      } else if (d < .32) c = gold;
+      else if (d < .34) c = cream * .9;
+      else {
+        vec2 q = p / (S * .5 - .34);
+        float lat = abs(fract(p.x / .2 + p.y / .2) - .5) + abs(fract(p.x / .2 - p.y / .2) - .5);
+        c = mix(red, red * .78, smoothstep(.42, .48, lat));
+        c = mix(c, gold * .9, smoothstep(.09, .06, length(fract(p / .2 + .5) - .5)) * .7);
+        float a = atan(q.y, q.x), r = length(q * vec2(1., S.x / S.y * .75)), med = r - (.42 + .07 * cos(a * 8.) + .03 * cos(a * 16.));
+        c = mix(c, navy, smoothstep(.01, -.01, med));
+        c = mix(c, cream, smoothstep(.01, -.01, med + .1) * (1. - smoothstep(.01, -.01, med + .16)));
+        c = mix(c, red * 1.05, smoothstep(.01, -.01, med + .16));
+        c = mix(c, gold, smoothstep(.012, -.012, abs(med + .27) - .015));
+        c = mix(c, navy, smoothstep(.08, .06, r));
+        c = mix(c, navy, smoothstep(.5, .45, length((q - vec2(0., sign(q.y) * .62)) * vec2(3.2, 4.))) * step(.2, abs(q.y)));
+        vec2 cq = (1. - abs(q)) * vec2(1., S.y / S.x * 1.33);
+        float corner = length(cq) - .34 - .03 * cos(atan(cq.y, cq.x) * 10.);
+        c = mix(c, navy, smoothstep(.01, -.01, corner));
+        c = mix(c, green, smoothstep(.01, -.01, corner + .12) * .8);
+      }
+      float pile = N(uv * vec2(8., 5.)).a * .5 + N(uv * vec2(2., 1.)).b * .5, abrash = N(vec2(.37, uv.y * 2.)).r;
+      c *= (1. + pile * .08) * (1. + abrash * .06) * (1. + smoothstep(0., 1., 1. - length((uv - .5) * 1.6)) * .05);
+      return vec4(lin(c), .96);
+    }
+    float height(vec2 uv) { return N(uv * vec2(8., 5.)).a * .3; }` };
+  /* paintings: a canvas weave under the brushwork (relief only) */
+  GEN.canvas = { tile: .5, code: `
+    vec4 albedo(vec2 uv) { return vec4(.5, .5, .5, 1.); }
+    float height(vec2 uv) {
+      vec2 t = uv * 100.;
+      float wv = mix(sin(t.x * 6.2831853), sin(t.y * 6.2831853), step(.5, fract((floor(t.x) + floor(t.y)) * .5))) * .5 + .5;
+      vec2 w = vec2(fb(uv * 2.), fb(uv * 2. + .5));
+      float strokes = N(vec2(uv.x * 2. + w.x * .3, uv.y * 8. + w.y)).g * .6 + N(vec2(uv.x * 4. + w.y * .2, uv.y * 2. + w.x * .5)).a * .4;
+      return wv * .08 + smoothstep(-.2, .6, strokes) * .35;
+    }` };
+  /* leather for the benches: a pebbled grain (relief only) */
+  GEN.leather = { tile: .25, code: `
+    vec4 albedo(vec2 uv) { return vec4(.5, .5, .5, 1.); }
+    float height(vec2 uv) { return smoothstep(.0, .35, W(uv * 2.).z) * .12; }` };
+  function genMat(kind) {
+    if (GX.mats[kind]) return GX.mats[kind];
+    return GX.mats[kind] = new T.ShaderMaterial({
+      uniforms: { uMode: { value: 0 }, uAsp: { value: new T.Vector2(1, 1) }, tN: { value: GX.nt.tN }, tW: { value: GX.nt.tW }, tI: { value: GX.nt.tI } },
+      vertexShader: GX.vs, fragmentShader: GL_GEN + '\n' + GEN[kind].code + '\n' + GL_GEN_MAIN, depthTest: false, depthWrite: false
+    });
+  }
+  /* the noise, and every generator compiled together (in parallel where the browser can) */
+  async function genPrepare() {
+    GX.vs = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+    GX.nt = genNoise();
+    GX.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); GX.quad.frustumCulled = false;
+    GX.scene = new T.Scene(); GX.scene.add(GX.quad); GX.cam = new T.Camera();
+    GX.norm = new T.ShaderMaterial({ uniforms: { tH: { value: null }, uStep: { value: new T.Vector2() }, uSize: { value: new T.Vector2() } }, vertexShader: GX.vs, fragmentShader: GL_GEN_NORMAL, depthTest: false, depthWrite: false });
+    const sc = new T.Scene(), rt = genTarget(4, 4, { generateMipmaps: false, minFilter: T.NearestFilter });
+    for (const m of [GX.norm, ...Object.keys(GEN).map(genMat)]) { const q = new T.Mesh(GX.quad.geometry, m); q.frustumCulled = false; sc.add(q); }
+    R.setRenderTarget(rt);   // (they draw into textures: that is the variant to compile)
+    try { await R.compileAsync(sc, GX.cam); } catch (e) {}
+    R.setRenderTarget(null); rt.dispose();
+  }
+  function genTarget(w, h, o) {
+    return new T.WebGLRenderTarget(w, h, Object.assign({ depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, colorSpace: T.NoColorSpace, anisotropy: LOW ? 4 : 8 }, o));
+  }
+  function genDraw(m, rt) { GX.quad.material = m; R.setRenderTarget(rt); R.render(GX.scene, GX.cam); }
+  /* kind -> { map (sRGB color, the roughness in its alpha), normal }; w, h in px; o.S: the real size in meters (the rug) */
+  function genTex(kind, w, h = w, o = {}) {
+    const g = GEN[kind], m = genMat(kind), out = {}, keep = R.getRenderTarget();
+    m.uniforms.uAsp.value.set(o.S ? o.S[0] : 1, o.S ? o.S[1] : 1);
+    if (o.map !== false) { const rt = genTarget(w, h, { colorSpace: T.SRGBColorSpace }); m.uniforms.uMode.value = 0; genDraw(m, rt); out.map = rt.texture; out.rt = rt; }
+    if (o.normal !== false) {
+      const hr = genTarget(w, h, { generateMipmaps: false, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+      m.uniforms.uMode.value = 1; genDraw(m, hr);
+      const rt = genTarget(w, h); GX.norm.uniforms.tH.value = hr.texture; GX.norm.uniforms.uStep.value.set(1 / w, 1 / h); GX.norm.uniforms.uSize.value.set(o.S ? o.S[0] : g.tile, o.S ? o.S[1] : g.tile);
+      genDraw(GX.norm, rt); out.normal = rt.texture;
+      hr.dispose();
+    }
+    R.setRenderTarget(keep);
+    if (!o.S) for (const t of [out.map, out.normal]) if (t) t.repeat.set(1 / g.tile, 1 / g.tile);
+    return out;
+  }
+  /* all the GPU textures, at the size this device gets */
+  async function genAll(mark) {
+    await genPrepare(); mark('shaders');
+    const big = LOW ? 1024 : 2048, mid = LOW ? 512 : 1024;
+    const put = (k, o) => { if (o.map) TX[k] = o.map; if (o.normal) TX[k + 'N'] = o.normal; };
+    const herr = genTex('herr', big), px = new Uint8Array(4);
+    R.readRenderTargetPixels(herr.rt, 9, 9, 1, 1, px);
+    if (!px[3]) throw new Error('the GPU textures came out empty');   /* (an odd browser: better the flat site than a black museum) */
+    put('herr', herr); put('polished', genTex('pol', big)); put('concrete', genTex('con', big));
+    put('silk', genTex('silk', mid)); put('stone', genTex('stone', big)); put('marble', genTex('marble', mid, mid, { normal: false }));
+    put('rug', genTex('rug', mid, Math.round(mid * 2 / 3), { S: [5.4, 3.6] }));
+    put('canvas', genTex('canvas', LOW ? 256 : 512, LOW ? 256 : 512, { map: false })); put('leather', genTex('leather', LOW ? 256 : 512, LOW ? 256 : 512, { map: false }));
+    for (const k in GX.mats) GX.mats[k].dispose(); GX.norm.dispose(); for (const k in GX.nt) GX.nt[k].dispose(); GX.quad.geometry.dispose();
+    mark('textures');
   }
   /* a wet stone pavement for the square in front */
   function texPave() {
@@ -3937,76 +4283,6 @@ const Museum = (() => {
     }
     TX.door = toTex(col, true); TX.doorB = toTex(hgt, false);
     TX.door.wrapS = TX.door.wrapT = TX.doorB.wrapS = TX.doorB.wrapT = T.ClampToEdgeWrapping;
-  }
-  /* board-formed concrete for Montréal: 20 cm boards, tie holes */
-  function texConcrete() {
-    const S = LOW ? 512 : 1024, tileM = 2.4, px = S / tileM, s = 128, f = field(s, NZ, 6, 5), f2 = field(s, NZ3, 26, 2), rand = mulberry32(31);
-    const tones = Array.from({ length: 12 }, () => .92 + rand() * .14);
-    const c = paint(S, S, (x, y, o) => {
-      const ym = y / px, b = Math.min(11, (ym / .2) | 0), yy = ym - b * .2, n1 = samp(f, s, x / S * s, y / S * s), n2 = samp(f2, s, x / S * s, y / S * s);
-      let k = tones[b] * (1 + n1 * .12 + n2 * .07);
-      if (yy < .004 || yy > .196) k *= .86;
-      const hx = ((x / px) % .6) - .3, hy = ((ym + .1) % .5) - .25;
-      if (hx * hx + hy * hy < .00022) k *= .45;
-      else if (hx * hx + hy * hy < .0006) k *= .9;
-      o[0] = 132 * k; o[1] = 131 * k; o[2] = 127 * k;
-    });
-    TX.concrete = toTex(c, true, 1 / tileM);
-  }
-  /* polished concrete floor with aggregate */
-  function texPolished() {
-    const S = LOW ? 512 : 1024, tileM = 3, s = 128, f = field(s, NZ2, 3, 4), f2 = field(s, NZ4, 11, 3);
-    const [col, rough] = paint(S, S, (x, y, o) => {
-      const n1 = samp(f, s, x / S * s, y / S * s), n2 = samp(f2, s, x / S * s, y / S * s), hsh = hash(x, y);
-      let k = 1 + n1 * .14 + n2 * .05; if (hsh > .985) k *= .7; else if (hsh > .97) k *= 1.18;
-      o[0] = 104 * k; o[1] = 106 * k; o[2] = 110 * k; o[3] = 60 + n1 * 50 + n2 * 20;
-    }, true);
-    TX.polished = toTex(col, true, 1 / tileM); TX.polishedR = toTex(rough, false, 1 / tileM);
-  }
-  /* herringbone oak (planks 9 x 54 cm, laid at 45 degrees), varnished: color and roughness.
-     The planks are worked out in a "staircase" frame turned by 45 degrees; the pattern
-     repeats every 6 x 1.414 plank widths, and the texture holds three repeats each way. */
-  function texHerring() {
-    const n = 6, PW = .09, reps = 3, TW = n * Math.SQRT2 * reps, tileM = TW * PW, P2 = 2 * n * reps, R2 = Math.SQRT1_2;
-    const S = LOW ? 768 : 1024, gs = 256, gr = field(gs, NZ3, 4, 3), gr2 = field(gs, NZ4, 9, 2);
-    const [col, rough] = paint(S, S, (x, y, o) => {
-      const X = (x + .5) / S * TW, Y = (y + .5) / S * TW, a = (X + Y) * R2, b = (Y - X) * R2;
-      const cx = Math.floor(a), cy = Math.floor(b), m = Math.floor((cx - cy + n) / (2 * n)), xl = cx - 2 * n * m, al = a - 2 * n * m;
-      const H = xl - cy >= 0, k = H ? cy : xl;
-      const u = H ? al - k : b - (k + 1), v = H ? b - k : al - k;          // along and across the plank, in plank widths
-      const A0 = k + 2 * n * m, B0 = H ? k : k + 1;                        // the plank's corner: its seed, the same on every repeat
-      const s = (((A0 + B0) % P2) + P2) % P2, d = (((A0 - B0) % P2) + P2) % P2;
-      const h1 = hash(s * 3 + (H ? 1 : 2), d + 101), h2 = hash(d * 5 + 11, s + 3), seed = h2 * 400;
-      const g1 = samp(gr, gs, u * 3 + seed, v * 55 + seed * .5), g2 = samp(gr2, gs, u * 12 + seed, v * 8);
-      let kk = (.78 + h1 * .36) * (1 + g1 * .32 + g2 * .1) * (H ? 1.09 : .88);
-      const e = Math.min(v, 1 - v, u, n - u), gap = e < .035;
-      if (gap) kk *= .32; else if (e < .09) kk *= .84 + (e - .035) / .055 * .16;
-      o[0] = 112 * kk; o[1] = 69 * kk; o[2] = 36 * kk;
-      o[3] = gap ? 235 : clamp(78 + g1 * 46 + h1 * 30, 34, 170);
-    }, true);
-    TX.herr = toTex(col, true, 1 / tileM); TX.herrR = toTex(rough, false, 1 / tileM);
-  }
-  /* silk on the walls: a deep blue in wide and narrow stripes of two sheens */
-  function texSilk() {
-    const S = LOW ? 256 : 512, tileM = .9, s = 128, f = field(s, NZ, 22, 3), f2 = field(s, NZ2, 90, 1);
-    const [col, rough] = paint(S, S, (x, y, o) => {
-      const band = (x / S * 6) % 1, wide = band < .62, edge = Math.abs(band - .62) < .014 || band < .014;
-      const n1 = samp(f, s, x / S * s, y / S * s), n2 = samp(f2, s, x / S * s, y / S * s * .25);
-      let k = (wide ? 1 : .93) * (1 + n1 * .06 + n2 * .05); if (edge) k *= .97;
-      o[0] = 31 * k; o[1] = 52 * k; o[2] = 90 * k; o[3] = wide ? 165 + n2 * 25 : 195;
-    }, true);
-    TX.silk = toTex(col, true, 1 / tileM); TX.silkR = toTex(rough, false, 1 / tileM);
-  }
-  /* white marble with soft grey veins */
-  function texMarble() {
-    const S = LOW ? 256 : 512, s = 128, f = field(s, NZ3, 3, 5), f2 = field(s, NZ, 9, 3);
-    const c = paint(S, S, (x, y, o) => {
-      const u = x / S * s, v = y / S * s, n = samp(f, s, u, v), n2 = samp(f2, s, u, v);
-      const vein = Math.pow(1 - Math.abs(Math.sin((x / S * 2 + y / S + n * 1.7) * Math.PI)), 10) + .4 * Math.pow(1 - Math.abs(Math.sin((x / S - y / S * 2 + n2 * 2.2) * Math.PI * 2)), 18);
-      const k = 1 - vein * .2 - n2 * .045;
-      o[0] = 236 * k; o[1] = 233 * k; o[2] = 226 * k;
-    });
-    TX.marble = toTex(c, true, 1 / .9);
   }
   /* the glass of a laylight: frosted, lit from above, a touch brighter in the middle */
   function texLay() {
@@ -4259,7 +4535,7 @@ const Museum = (() => {
   }
 
   /* ---------- Luxembourg: the façade, the hall, two rooms, a gate ---------- */
-  let MAT_WHITE, FRAME_BLACK, FRAME_GILT, SHADOW, BLOB, BEAM, LAMP_BLACK, LAMP_BRASS, LAMP_LENS, ADD, ADD1;
+  let MAT_WHITE, FRAME_BLACK, FRAME_GILT, SHADOW, BLOB, BEAM, LAMP_BLACK, LAMP_BRASS, LAMP_LENS, ADD, ADD1, MARBLE, BRASS, BLANK;
   const HALL = [], LAYS = [];
   /* moldings run along a wall: X walls stand across x, Z walls across z; s is the side the room is on */
   const runX = (m, X, s, za, zb, y0, y1, d) => bx(m, s > 0 ? X : X - d, y0, Math.min(za, zb), s > 0 ? X + d : X, y1, Math.max(za, zb));
@@ -4301,21 +4577,24 @@ const Museum = (() => {
     LAYS.push({ x: (x0 + x1) / 2, y: y - .02, z: (z0 + z1) / 2, w: x1 - x0, d: z0 - z1 });
   }
   /* a soft shadow on the floor, under what stands there */
-  function blob(parent, x, z, w, d, y = .004) { const m = mesh(new T.PlaneGeometry(w, d), BLOB, x, y, z, parent); m.rotation.x = -Math.PI / 2; m.renderOrder = -1; return m; }
+  function blob(parent, x, z, w, d, y = .004, ry = 0) {
+    if (BATCH) { const g = new T.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); g.rotateY(ry); g.translate(x, y, z); addB(BLOB, g); return null; }   // (still ones go in one mesh)
+    const m = mesh(new T.PlaneGeometry(w, d), BLOB, x, y, z, parent); m.rotation.set(-Math.PI / 2, 0, ry, 'YXZ'); m.renderOrder = -1; m.layers.set(1); return m;
+  }
 
   function buildLux() {
     const g = G.lux = new T.Group(); S.add(g);
     const mPave = look(std({ map: TX.pave, roughnessMap: TX.paveR, roughness: 1, color: 0xffffff, envMapIntensity: .35 }), { mirror: 1.2, blur: .5 });
-    const mStone = std({ map: TX.stone, bumpMap: TX.stoneB, bumpScale: 2, roughness: .86 });
-    const mStone2 = std({ map: TX.stone, roughness: .8, color: 0xe6dccb });
-    const mWall = look(std({ map: TX.silk, roughnessMap: TX.silkR, roughness: 1, envMapIntensity: .8 }));
+    const mStone = look(std({ map: TX.stone, normalMap: TX.stoneN, normalScale: new T.Vector2(1.4, 1.4), roughness: 1 }), { ra: true });
+    const mStone2 = look(std({ map: TX.stone, normalMap: TX.stoneN, roughness: .95, color: 0xe6dccb }), { ra: true });
+    const mWall = look(std({ map: TX.silk, normalMap: TX.silkN, roughness: 1, envMapIntensity: .8 }), { ra: true });
     const mDado = look(std({ color: 0x14223a, roughness: .45, envMapIntensity: .7 }));
     const mTrim = look(std({ color: 0xd2c6ae, roughness: .46, envMapIntensity: .8 }));
-    const mFloor = look(std({ map: TX.herr, roughnessMap: TX.herrR, roughness: 1, envMapIntensity: .38 }), { mirror: .85, blur: 1 });
+    const mFloor = look(std({ map: TX.herr, normalMap: TX.herrN, roughness: 1, envMapIntensity: .38 }), { mirror: .85, blur: 1, ra: true });
     const mCeil = look(std({ color: 0xc3c9d2, roughness: .95, envMapIntensity: .4 }));
-    const mDark = std({ color: 0x080d18, roughness: .9 });
-    const mMarble = look(std({ map: TX.marble, roughness: .26, envMapIntensity: 1 }));
-    const mBar = std({ color: 0x2b2722, roughness: .6, metalness: .3 });
+    const mDark = look(std({ color: 0x080d18, roughness: .9 }));
+    const mMarble = MARBLE = look(std({ map: TX.marble, roughness: 1.8, envMapIntensity: 1 }), { ra: true });
+    const mBar = look(std({ color: 0x2b2722, roughness: .6, metalness: .3 }));
     const mGlass = basic({ map: texLay(), fog: false }); mGlass.color.setRGB(1.5, 1.44, 1.32);
     /* the square, the sky, the façade */
     MIR.floors.push(flat(g, mPave, -40, 0, 40, 46, 0, true));
@@ -4384,8 +4663,8 @@ const Museum = (() => {
     laylight(g, mGlass, mTrim, mBar, -5, 5, -2.5, -11.2, HH, 8, 7);
     for (const [x, z, kind] of [[-3.9, -10.2, 0], [3.9, -10.2, 1]]) {   // two sculptures on marble plinths, either side of the way in
       bx(mMarble, x - .47, 0, z - .47, x + .47, .1, z + .47); bx(mMarble, x - .39, .1, z - .39, x + .39, .98, z + .39); bx(mMarble, x - .45, .98, z - .45, x + .45, 1.08, z + .45);
-      const sc = kind ? mesh(new T.SphereGeometry(.3, 48, 32), look(std({ map: TX.marble, roughness: .16, envMapIntensity: 1.1 })), x, 1.43, z, g)
-                      : mesh(new T.TorusKnotGeometry(.22, .075, 180, 20, 2, 3), std({ color: 0xb98a46, metalness: 1, roughness: .24 }), x, 1.42, z, g);
+      const sc = kind ? mesh(new T.SphereGeometry(.3, 48, 32), look(std({ map: TX.marble, roughness: 1.1, envMapIntensity: 1.1 }), { ra: true }), x, 1.43, z, g)
+                      : mesh(new T.TorusKnotGeometry(.22, .075, 180, 20, 2, 3), BRASS, x, 1.42, z, g);
       if (kind) sc.scale.set(.72, 1.18, .72);
       blob(g, x, z, 1.7, 1.7);
       HALL.push({ x, y: 1.35, z });
@@ -4442,6 +4721,7 @@ const Museum = (() => {
     bx(mFus, -1.2, 0, jb1 - .12, -.55, 2.4, jb1); bx(mFus, .55, 0, jb1 - .12, 1.2, 2.4, jb1); bx(mFus, -.55, 2.0, jb1 - .12, .55, 2.4, jb1);
     const cab = basic({ color: 0xffffff }); cab.color.setRGB(1.25, 1.02, .76); quad(g, cab, 1.1, 2.0, 0, 1.0, jb1 - .3);
     glow(g, 0xffd2a0, 2.6, 0, 1.2, jb1 + .2, .45);
+    decorLux(g);
     batchEnd();
     const lays = LAYS.splice(0).map((L, i) => Object.assign(L, { k: i ? 2.35 : 2.7 }));
     /* frames and their light */
@@ -4489,7 +4769,7 @@ const Museum = (() => {
     if (!POOL) POOL = basic(Object.assign({ map: TX.glow, color: 0xffd6a0, transparent: true, opacity: .14, depthWrite: false, fog: false }, ADD));
     const M4 = new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(1, 1, 1));
     const put = (mat, geo) => addB(mat, geo.applyMatrix4(M4), g);
-    put(std({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .26, roughness: .85 }), new T.PlaneGeometry(w, h).translate(0, 0, .02));
+    put(look(std({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .26, roughness: .85, normalMap: TX.canvasN, normalScale: new T.Vector2(.8, .8) })), new T.PlaneGeometry(w, h).translate(0, 0, .02));   // (the weave and the brushwork catch the spot)
     put(frame, frameGeo(w, h, fw, fd, frame.userData.profile));
     put(SHADOW, new T.PlaneGeometry((w + 2 * fw) * 1.16, (h + 2 * fw) * 1.2).translate(.02, -.05, .002));
     put(POOL, new T.PlaneGeometry(w * 2.1, h * 2.3).translate(0, h * .14, .003));
@@ -4529,7 +4809,7 @@ const Museum = (() => {
   const BENCH = {};
   function bench(g, x, z, ry, kind = 'lux') {
     if (!BENCH[kind]) BENCH[kind] = kind === 'lux'
-      ? { top: look(std({ color: 0x5a221b, roughness: .38, envMapIntensity: .9 })), wood: look(std({ color: 0x2a1a11, roughness: .4 })), foot: std({ color: 0xc9a05a, metalness: 1, roughness: .3 }) }
+      ? { top: look(std({ color: 0x5a221b, roughness: .4, envMapIntensity: .9, normalMap: TX.leatherN })), wood: look(std({ color: 0x2a1a11, roughness: .4 })), foot: BRASS }
       : { top: look(std({ color: 0x9a6c42, roughness: .5 })), wood: look(std({ color: 0x141619, roughness: .4, metalness: .6 })), foot: null };
     const M = BENCH[kind], M4 = new T.Matrix4().compose(new T.Vector3(x, 0, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(1, 1, 1));
     const put = (mat, geo) => addB(mat, geo.applyMatrix4(M4), g);
@@ -4543,7 +4823,7 @@ const Museum = (() => {
       put(M.top, boxGeo(1.9, .065, .46).translate(0, .45, 0));
       for (const sx of [-1, 1]) { put(M.wood, boxGeo(.04, .42, .04).translate(sx * .78, .21, .19)); put(M.wood, boxGeo(.04, .42, .04).translate(sx * .78, .21, -.19)); put(M.wood, boxGeo(.04, .04, .42).translate(sx * .78, .4, 0)); put(M.wood, boxGeo(.04, .03, .42).translate(sx * .78, .015, 0)); }
     }
-    const b = blob(g, 0, 0, 2.4, 1.0); b.geometry.applyMatrix4(new T.Matrix4().makeRotationZ(ry)); b.position.set(x, .004, z);
+    blob(g, x, z, 2.4, 1.0, .004, ry);
   }
   function cartel(title, sub) {
     return basic({ map: texText([{ text: 'Noé Palego', size: 30, weight: 700 }, { text: title, size: 40, weight: 760 }, { text: sub, size: 28, weight: 500, color: '#5b6272' }], { w: 512, h: 330, top: 76 }) });
@@ -4658,7 +4938,7 @@ const Museum = (() => {
     const seatAt = rows.reduce((b, z) => Math.abs(z + 8.62) < Math.abs(b + 8.62) ? z : b, rows[0]);
     CAB.seat = { x: X - 1.51, z: seatAt };
     const n = rows.length * xs.length;
-    const rrx = (w, h, r, d, bev) => { const s = new T.Shape(); roundRect(s, -w / 2, -h / 2, w, h, r); const e = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 3, curveSegments: 5 }); e.translate(0, 0, -d / 2); return e; };
+    const rrx = (w, h, r, d, bev) => { const s = new T.Shape(); roundRect(s, -w / 2, -h / 2, w, h, r); const e = new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 4 }); e.translate(0, 0, -d / 2); return e; };   // (138 seats: lighter shapes, a third fewer triangles)
     const cushion = rrx(.42, .46, .07, .07, .03).rotateX(-Math.PI / 2);
     const back = rrx(.42, .76, .08, .05, .025);
     const head = rrx(.36, .22, .07, .03, .022);
@@ -4910,13 +5190,13 @@ const Museum = (() => {
   let CITYBEAM = null;
   function buildMtl() {
     const X = MTL.X, g = G.mtl = new T.Group(); g.position.set(X, 0, 0); S.add(g);
-    const mFloor = look(std({ map: TX.polished, roughnessMap: TX.polishedR, roughness: .85, color: 0x7d7d7d, envMapIntensity: .45 }), { mirror: 1, blur: .6 });
-    const mWall = look(std({ map: TX.concrete, roughness: .88, envMapIntensity: .8 }));
+    const mFloor = look(std({ map: TX.polished, normalMap: TX.polishedN, roughness: 1, color: 0x858585, envMapIntensity: .45 }), { mirror: 1, blur: .6, ra: true });
+    const mWall = look(std({ map: TX.concrete, normalMap: TX.concreteN, normalScale: new T.Vector2(1.2, 1.2), roughness: 1, envMapIntensity: .8 }), { ra: true });
     const mWhite = look(std({ color: 0xd6d3cc, roughness: .82, envMapIntensity: .7 }));
-    const mCeil = look(std({ map: TX.concrete, color: 0xa3a19b, roughness: .95, envMapIntensity: .7 }));
+    const mCeil = look(std({ map: TX.concrete, normalMap: TX.concreteN, color: 0xa3a19b, roughness: 1.05, envMapIntensity: .7 }), { ra: true });
     const mDark = look(std({ color: 0x0e1014, roughness: .45, metalness: .5 }));
     const mSlot = basic({ color: 0xffffff, fog: false }); mSlot.color.setRGB(1.7, 1.66, 1.56);
-    const glass = new T.MeshPhysicalMaterial({ color: 0xa9c2e2, roughness: .04, metalness: 0, transparent: true, opacity: .1, depthWrite: false, envMapIntensity: .6 });
+    const glass = look(std({ color: 0xa9c2e2, roughness: .04, metalness: 0, transparent: true, opacity: .1, depthWrite: false, envMapIntensity: .6 }));
     CITYBEAM = new T.ShaderMaterial(Object.assign({
       uniforms: { uC: { value: new T.Color(.85, .92, 1) }, uK: { value: .42 } },
       vertexShader: 'varying float vY, vE; void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vE = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
@@ -4983,6 +5263,7 @@ const Museum = (() => {
     for (let x = -FW; x <= FW + .01; x += 2.25) bx(mDark, x - .05, 0, FZ1 - .08, x + .05, FH, FZ1 + .08);
     for (const y of [0, 2.6, FH]) bx(mDark, -FW, y - .05, FZ1 - .08, FW, y + .05, FZ1 + .08);
     ML.push({ x: X, y: FH - .7, z: -59.8, w: 8, d: 9, k: .14 });
+    decorMtl(g, X);
     batchEnd();
     quad(g, glass, FW * 2, FH, 0, FH / 2, FZ1);
     flat(g, basic({ color: 0x080b12, fog: false }), -60, FZ1 - .1, 60, FZ1 - 6, -.6, true);   // a strip of terrace, then the bank drops to the river
@@ -5046,6 +5327,550 @@ const Museum = (() => {
     return arts;
   }
 
+  /* ---------- visitors ----------
+     A person is a few smooth shapes (an ellipsoid head, tapered capsules for the limbs, a lathe for a coat),
+     each fixed to one bone of a 17-bone skeleton, merged in one skinned mesh colored per vertex: one draw
+     call each. They walk a loop and stop at the works, stand and look, or sit; their heads follow what they
+     look at, they breathe and shift their weight. Seated passengers are posed once and merged (no skeleton). */
+  const PB = { hips: 0, spine: 1, chest: 2, neck: 3, head: 4, armL: 5, foreL: 6, handL: 7, armR: 8, foreR: 9, handR: 10, thighL: 11, shinL: 12, footL: 13, thighR: 14, shinR: 15, footR: 16 };
+  const PPAR = [-1, 0, 1, 2, 3, 2, 5, 6, 2, 8, 9, 0, 11, 12, 0, 14, 15];
+  const PEOPLE = [];
+  let PMAT = null, PSTAT = null;
+  const V3 = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
+  /* the joints at rest, standing, facing +z (the person's left is +x); s.h scales the height, s.w the shoulders, s.hw the hips */
+  function pJoints(s) {
+    const H = s.h, w = s.w, hw = s.hw;
+    return [[0, .98 * H, 0], [0, 1.1 * H, 0], [0, 1.3 * H, 0], [0, 1.475 * H, 0], [0, 1.56 * H, .005],
+      [.185 * w, 1.43 * H, 0], [.2 * w, 1.14 * H, -.005], [.205 * w, .875 * H, .01],
+      [-.185 * w, 1.43 * H, 0], [-.2 * w, 1.14 * H, -.005], [-.205 * w, .875 * H, .01],
+      [.095 * hw, .93 * H, 0], [.1 * hw, .5 * H, .008], [.1 * hw, .08 * H, -.01],
+      [-.095 * hw, .93 * H, 0], [-.1 * hw, .5 * H, .008], [-.1 * hw, .08 * H, -.01]].map(p => V3(p[0], p[1], p[2]));
+  }
+  /* a capsule from a to b, its radius going from r0 to r1 */
+  function capsule(a, b, r0, r1, seg) {
+    const L = a.distanceTo(b), pts = [], n = 4;
+    for (let i = 0; i <= n; i++) { const t = -Math.PI / 2 + Math.PI / 2 * i / n; pts.push(new T.Vector2(Math.max(1e-4, Math.cos(t) * r0), Math.sin(t) * r0)); }
+    for (let i = 0; i <= n; i++) { const t = Math.PI / 2 * i / n; pts.push(new T.Vector2(Math.max(1e-4, Math.cos(t) * r1), L + Math.sin(t) * r1)); }
+    const g = new T.LatheGeometry(pts, seg);
+    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(V3(0, 1, 0), b.clone().sub(a).normalize())); g.translate(a.x, a.y, a.z);
+    return g;
+  }
+  function ell(c, rx, ry, rz, ws = 14, hs = 10) { const g = new T.SphereGeometry(1, ws, hs); g.scale(rx, ry, rz); g.translate(c.x, c.y, c.z); return g; }
+  /* a closed lathe band, for coats and skirts: down the outside from (r0, y0) to (r1, y1), and back up a hair inside */
+  function skirt(y0, y1, r0, r1, dz, seg) {
+    const pts = [new T.Vector2(r0 - .012, y0), new T.Vector2(r0, y0), new T.Vector2(lerp(r0, r1, .5) + .004, lerp(y0, y1, .5)), new T.Vector2(r1, y1), new T.Vector2(r1 - .012, y1 + .01)];
+    const g = new T.LatheGeometry(pts.reverse(), seg); g.scale(1, 1, dz); return g;
+  }
+  const COL = c => new T.Color(c);
+  /* sp: { h, w, hw, sex, skin, hair, hairStyle, top, sleeve, bottom, shoes, coat, skirt, accent, scarf, tuque, pack } */
+  function personGeo(sp, lod = 1) {
+    const J = pJoints(sp), parts = [], H = sp.h, seg = lod > .5 ? 12 : 8, f = sp.sex === 'f';
+    const add = (g, b, c) => parts.push([g, b, COL(c)]);
+    const skin = sp.skin, top = sp.top, sleeve = sp.sleeve || top, low = sp.bottom;
+    /* the head: an ellipsoid with a narrower jaw, a nose, ears; the hair */
+    const hc = J[PB.head].clone().add(V3(0, .095 * H, .012));
+    const head = new T.SphereGeometry(1, lod > .5 ? 18 : 12, lod > .5 ? 14 : 9), hp = head.attributes.position;
+    for (let i = 0; i < hp.count; i++) { const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i), jaw = y < 0 ? 1 + y * .24 : 1; hp.setXYZ(i, x * .077 * jaw, y * .106, z * .093 * (y < 0 ? 1 + y * .08 : 1) + (y < -.4 ? .012 * (-y - .4) : 0)); }
+    head.computeVertexNormals(); head.translate(hc.x, hc.y, hc.z); add(head, PB.head, skin);
+    add(ell(hc.clone().add(V3(0, -.012, .092)), .016, .024, .02, 8, 6), PB.head, skin);
+    for (const s of [-1, 1]) add(ell(hc.clone().add(V3(s * .077, -.004, -.004)), .012, .024, .017, 6, 5), PB.head, skin);
+    const cap = (th, tilt, grow, c) => { const g = new T.SphereGeometry(1, lod > .5 ? 18 : 12, 8, 0, TAU, 0, th); g.scale(.077 + grow, .106 + grow, .093 + grow); g.rotateX(-tilt); g.translate(hc.x, hc.y + .004, hc.z - .006); add(g, PB.head, c); };
+    if (sp.tuque) { cap(1.62, .18, .02, sp.tuque); add(ell(hc.clone().add(V3(0, .13, -.025)), .034, .034, .034, 8, 6), PB.head, sp.tuque); }
+    else if (sp.hairStyle !== 'bald') {
+      cap(sp.hairStyle === 'long' || sp.hairStyle === 'bob' ? 1.95 : 1.62, .42, .012, sp.hair);
+      if (sp.hairStyle === 'long') add(ell(hc.clone().add(V3(0, -.07, -.05)), .088, .15, .06), PB.head, sp.hair);
+      if (sp.hairStyle === 'bob') add(ell(hc.clone().add(V3(0, -.04, -.035)), .092, .1, .08), PB.head, sp.hair);
+      if (sp.hairStyle === 'bun') add(ell(hc.clone().add(V3(0, .07, -.085)), .042, .04, .04, 8, 6), PB.head, sp.hair);
+    }
+    add(capsule(J[PB.neck].clone().add(V3(0, -.03, -.005)), J[PB.head].clone().add(V3(0, .04, 0)), .046 * (f ? .9 : 1), .043, seg), PB.neck, sp.collar || skin);
+    /* the body: chest, belly, pelvis; a scarf, a backpack */
+    add(ell(V3(0, 1.335 * H, -.005), (f ? .155 : .172) * sp.w, .155 * H, .112, lod > .5 ? 16 : 10, 10), PB.chest, top);
+    add(ell(V3(0, 1.13 * H, .002), (f ? .132 : .15) * sp.w, .14 * H, .1), PB.spine, top);
+    add(ell(V3(0, 1.235 * H, 0), (f ? .142 : .158) * sp.w, .11 * H, .104, lod > .5 ? 14 : 10, 8), PB.chest, top);   /* (the waist: no pinch between chest and belly) */
+    add(ell(V3(0, .955 * H, 0), (f ? .172 : .162) * sp.hw, .11 * H, .112), PB.hips, sp.coat || low);
+    if (sp.scarf) { const s = new T.TorusGeometry(.078, .032, 8, 18); s.rotateX(Math.PI / 2); s.translate(0, 1.465 * H, .005); add(s, PB.chest, sp.scarf); add(capsule(V3(.045, 1.44 * H, .085), V3(.055, 1.2 * H, .1), .03, .026, 6), PB.chest, sp.scarf); }
+    if (sp.pack) { const b = boxGeo(.3, .4, .15); b.translate(0, 1.24 * H, -.18); add(b, PB.chest, sp.pack); }
+    /* the arms */
+    for (const [s, A, F, Hd] of [[1, PB.armL, PB.foreL, PB.handL], [-1, PB.armR, PB.foreR, PB.handR]]) {
+      add(ell(J[A], .058, .058, .062, 10, 8), A, sleeve);
+      add(capsule(J[A], J[F], .047, .041, seg), A, sleeve);
+      add(capsule(J[F], J[Hd], .04, .032, seg), F, sp.short ? skin : sleeve);
+      add(ell(J[Hd].clone().add(V3(0, -.072, .008)), .028, .072, .043, 8, 6), Hd, skin);
+    }
+    /* the legs */
+    for (const [T0, S0, F0] of [[PB.thighL, PB.shinL, PB.footL], [PB.thighR, PB.shinR, PB.footR]]) {
+      add(capsule(J[T0], J[S0], .074 * sp.hw, .054, seg), T0, sp.skirt && !sp.long ? sp.legs || skin : low);
+      add(capsule(J[S0], J[F0], .052, .038, seg), S0, sp.skirt ? sp.legs || skin : low);
+      add(ell(J[F0].clone().add(V3(0, -.034, .055)), .042, .04, .115, 10, 6), F0, sp.shoes);
+    }
+    /* a coat to the knees, or a skirt */
+    if (sp.coat && sp.long) add(skirt(1.06 * H, .52 * H, .14 * sp.hw, .27 * sp.hw, .72, lod > .5 ? 20 : 12), PB.hips, sp.coat);   /* (its top tucked inside the body) */
+    if (sp.skirt) add(skirt(1.03 * H, .6 * H, .145 * sp.hw, .27 * sp.hw, .74, lod > .5 ? 20 : 12), PB.hips, sp.skirt);
+    /* merged: position, normal, color, skin index (one bone a vertex), index */
+    let nv = 0, ni = 0;
+    for (const [g] of parts) { nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), si = new Uint16Array(nv * 4), sw = new Float32Array(nv * 4), idx = new Uint32Array(ni);
+    let o = 0, oi = 0;
+    for (const [g, b, c] of parts) {
+      const n = g.attributes.position.count;
+      pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3);
+      for (let i = 0; i < n; i++) { const k = o + i; col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b; si[k * 4] = b; sw[k * 4] = 1; }
+      if (g.index) for (let i = 0; i < g.index.count; i++) idx[oi++] = g.index.array[i] + o; else for (let i = 0; i < n; i++) idx[oi++] = o + i;
+      o += n; g.dispose();
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3)); geo.setAttribute('color', new T.BufferAttribute(col, 3));
+    geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(si, 4)); geo.setAttribute('skinWeight', new T.Float32BufferAttribute(sw, 4)); geo.setIndex(new T.BufferAttribute(idx, 1));
+    return { geo, J };
+  }
+  function pBones(J) {
+    const bones = J.map(() => new T.Bone());
+    J.forEach((p, i) => { const pa = PPAR[i]; if (pa >= 0) { bones[pa].add(bones[i]); bones[i].position.copy(p).sub(J[pa]); } else bones[i].position.copy(p); });
+    return bones;
+  }
+  /* poses: every angle is set each frame from these few numbers */
+  function poseArms(b, kind, w, s, t, sd) {
+    const A = { hang: [0, .07, -.16, 0, 0], behind: [.46, .05, .05, 0, -.72], pocket: [.1, .15, -.5, 0, -.32], front: [-.12, .06, -1.05, 0, -.62], lap: [-.36, .1, -.95, 0, -.3], phone: [-.3, .1, -1.55, 0, -.25], case: [.02, .1, -.06, 0, 0], pull: [.38, .12, -.04, 0, 0], rail: [-.5, .14, -.7, 0, -.15] }[kind] || [0, .07, -.16, 0, 0];
+    const L = kind === 'phone' || kind === 'case' || kind === 'pull' ? 'hang' : kind;   /* those hold something in the right hand only */
+    const B = { hang: [0, .07, -.16, 0, 0], behind: [.46, .05, .05, 0, -.72], pocket: [.1, .15, -.5, 0, -.32], front: [-.12, .06, -1.05, 0, -.62], lap: [-.36, .1, -.95, 0, -.3], rail: [-.5, .14, -.7, 0, -.15] }[L];
+    const sway = .025 * Math.sin(t * .9 + sd);
+    /* left arm: the pose, then the walking swing on top */
+    b[PB.armL].rotation.set(lerp(B[0], .3 * s, w) + sway, 0, lerp(B[1], .07, w));
+    b[PB.foreL].rotation.set(lerp(B[2], -(.18 + .22 * Math.max(0, -s)), w), B[3], lerp(B[4], 0, w));
+    const held = kind === 'pull' || kind === 'case' || kind === 'phone';
+    const wr = held ? 0 : w;
+    b[PB.armR].rotation.set(lerp(A[0], -.3 * s, wr) - sway, 0, -lerp(A[1], .07, wr));
+    b[PB.foreR].rotation.set(lerp(A[2], -(.18 + .22 * Math.max(0, s)), wr), -A[3], -lerp(A[4], 0, wr));
+  }
+  /* one frame of a person: walking (by its phase), standing, or sitting; then the head turns to what it looks at */
+  function personTick(p, dt, t) {
+    const B = p.beh, b = p.bones, J = p.J, H = p.sp.h;
+    let w = 0;
+    if (B.path) {
+      const tg = B.path[p.wi];
+      const cx = CAM.position.x - p.gx, cz = CAM.position.z - p.gz, near = Math.hypot(cx - p.x, cz - p.z) < 1.4;   /* the visitor never walks into the camera */
+      if (p.wait > 0) {
+        p.wait -= dt; p.go = Math.max(0, p.go - dt * 2.2);
+        if (tg.look) { const want = Math.atan2(tg.look[0] - p.x, tg.look[2] - p.z); let d = Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw)); p.yaw += clamp(d, -1.2 * dt, 1.2 * dt) * p.go2; p.go2 = Math.min(1, p.go2 + dt); }
+        p.look = tg.look || null;
+        if (p.wait <= 0) { p.wi = (p.wi + 1) % B.path.length; p.go2 = 0; }
+      } else {
+        const nx = B.path[p.wi], dx = nx.x - p.x, dz = nx.z - p.z, dist = Math.hypot(dx, dz);
+        if (dist < .1) { p.wait = nx.pause || .01; }
+        else {
+          const want = Math.atan2(dx, dz), d = Math.atan2(Math.sin(want - p.yaw), Math.cos(want - p.yaw));
+          p.yaw += clamp(d, -2 * dt, 2 * dt);
+          p.go = near ? Math.max(0, p.go - dt * 3) : Math.min(1, p.go + dt * 1.6);
+          const v = B.speed * p.go * clamp(1 - Math.abs(d) / 1.8, .2, 1) * clamp(dist / .6, .4, 1);
+          p.x += Math.sin(p.yaw) * v * dt; p.z += Math.cos(p.yaw) * v * dt;
+          p.ph += v * dt / B.stride * TAU;
+          p.look = null;
+        }
+      }
+      w = smooth(clamp(p.go * 1.3));
+    }
+    const s = Math.sin(p.ph), c = Math.cos(p.ph), sd = p.seed, br = Math.sin(t * 1.25 + sd);
+    for (const bn of b) bn.rotation.set(0, 0, 0);
+    const hips = b[PB.hips];
+    if (B.sit) {
+      /* seated: the thighs slope down to knees right above the feet, the back a touch reclined */
+      const hy = B.seat + .12 * H, ky = .08 * H + .42 * H, th = Math.acos(clamp((hy - .05 * H - ky) / (.43 * H), -.2, 1));
+      hips.position.set(J[0].x, hy, J[0].z - .02);
+      for (const [T0, S0] of [[PB.thighL, PB.shinL], [PB.thighR, PB.shinR]]) { b[T0].rotation.x = -th; b[S0].rotation.x = th; }
+      b[PB.thighL].rotation.z = .06; b[PB.thighR].rotation.z = -.06; b[PB.shinL].rotation.z = -.06; b[PB.shinR].rotation.z = .06;
+      b[PB.spine].rotation.x = (B.lean || -.06) + .01 * br; b[PB.chest].rotation.x = .02 + .012 * br;
+      poseArms(b, B.arms || 'lap', 0, 0, t, sd);
+    } else {
+      /* standing or walking: the walk cycle, blended with a relaxed stance (weight on one leg, breathing) */
+      const sway = Math.sin(t * .42 + sd), rest = 1 - w;
+      hips.position.set(J[0].x + .018 * sway * rest, J[0].y + (.02 * Math.cos(2 * p.ph) - .012) * w - .008 * rest, J[0].z);
+      hips.rotation.set(0, -.1 * s * w, .035 * c * w + .028 * sway * rest);
+      b[PB.thighL].rotation.set(-.42 * s * w, 0, -.028 * sway * rest);
+      b[PB.thighR].rotation.set(.42 * s * w, 0, -.028 * sway * rest);
+      const kL = .06 + .95 * Math.pow(Math.max(0, Math.cos(p.ph + .25)), 2) + .1 * Math.pow(Math.max(0, -c), 2), kR = .06 + .95 * Math.pow(Math.max(0, Math.cos(p.ph + Math.PI + .25)), 2) + .1 * Math.pow(Math.max(0, c), 2);
+      b[PB.shinL].rotation.x = kL * w + (sway > 0 ? .1 * sway : 0) * rest; b[PB.shinR].rotation.x = kR * w + (sway < 0 ? -.1 * sway : 0) * rest;
+      b[PB.footL].rotation.x = -(b[PB.thighL].rotation.x + b[PB.shinL].rotation.x) * .9;
+      b[PB.footR].rotation.x = -(b[PB.thighR].rotation.x + b[PB.shinR].rotation.x) * .9;
+      b[PB.spine].rotation.set(.04 * w + .01 * br, .04 * s * w, 0);
+      b[PB.chest].rotation.set(-.015 + .015 * br, .12 * s * w, -.02 * sway * rest);
+      poseArms(b, B.arms || 'hang', w, s, t, sd);
+    }
+    /* the gaze: toward a target (in the place's own coordinates), or idly around */
+    let ly = .32 * Math.sin(t * .21 + sd) + .14 * Math.sin(t * .57 + sd * 2), lp = .05 * Math.sin(t * .3 + sd);
+    const tgt = p.look || B.look;
+    if (tgt) {
+      const dx = tgt[0] - p.x, dz = tgt[2] - p.z, ca = Math.cos(p.yaw), sa = Math.sin(p.yaw), lx = dx * ca - dz * sa, lz = dx * sa + dz * ca;
+      ly = clamp(Math.atan2(lx, lz), -1.25, 1.25) + .1 * Math.sin(t * .4 + sd); lp = Math.atan2(tgt[1] - (B.sit ? B.seat + .75 * H : 1.6 * H), Math.hypot(lx, lz));
+    }
+    if (B.down) lp = -.6;
+    p.ly += (ly - p.ly) * (1 - Math.exp(-dt * 2.2)); p.lp += (lp - p.lp) * (1 - Math.exp(-dt * 2.2));
+    b[PB.chest].rotation.y += p.ly * .18; b[PB.neck].rotation.y = p.ly * .32; b[PB.head].rotation.y = p.ly * .5;
+    b[PB.neck].rotation.x = -p.lp * .25 + (B.sit ? .06 : .03); b[PB.head].rotation.x = -p.lp * .55; b[PB.head].rotation.z = B.tilt || 0;
+    p.mesh.position.set(p.x, 0, p.z); p.mesh.rotation.y = p.yaw;
+    if (p.blob) { p.blob.position.set(p.x, .005, p.z); }
+  }
+  /* a person in a place: sp (how they look), beh (what they do), at x, z (the place's own coordinates) facing yaw */
+  function person(place, sp, beh, x, z, yaw = 0) {
+    const sp2 = Object.assign({ h: 1, w: 1, hw: 1 }, sp), { geo, J } = personGeo(sp2, LOW ? .5 : 1), bones = pBones(J);
+    const m = new T.SkinnedMesh(geo, PMAT); m.add(bones[0]); m.updateMatrixWorld(true); m.bind(new T.Skeleton(bones));
+    m.boundingSphere = new T.Sphere(V3(0, .9, 0), 1.25);
+    G[place].add(m);
+    const p = { place, sp: sp2, beh, bones, J, mesh: m, x, z, yaw, ph: rnd(0, TAU), seed: rnd(0, 50), wi: 0, wait: 0, go: 0, go2: 0, ly: 0, lp: 0, look: null, gx: G[place].position.x, gz: G[place].position.z };
+    p.blob = blob(G[place], x, z, .9, .9); p.blob.material = BLOB_SOFT;
+    if (beh.path) { p.x = beh.path[0].x; p.z = beh.path[0].z; p.wi = 1 % beh.path.length; }
+    if (beh.carry) { const cs = suitcaseMesh(beh.carry); cs.position.set(-.27, 0, -.5); cs.rotation.x = -.38; m.add(cs); }
+    PEOPLE.push(p); personTick(p, 0, 0);
+    return p;
+  }
+  /* seated passengers: posed once, the pose baked into the mesh, all merged */
+  function bakePose(geo, bones, J) {
+    bones[0].updateMatrixWorld(true);
+    const pos = geo.attributes.position, nor = geo.attributes.normal, si = geo.attributes.skinIndex, v = V3(), M = [], NM = [];
+    for (let i = 0; i < bones.length; i++) { const m4 = bones[i].matrixWorld.clone().multiply(new T.Matrix4().makeTranslation(-J[i].x, -J[i].y, -J[i].z)); M.push(m4); NM.push(new T.Matrix3().getNormalMatrix(m4)); }
+    for (let i = 0; i < pos.count; i++) { const k = si.getX(i); v.fromBufferAttribute(pos, i).applyMatrix4(M[k]); pos.setXYZ(i, v.x, v.y, v.z); v.fromBufferAttribute(nor, i).applyMatrix3(NM[k]).normalize(); nor.setXYZ(i, v.x, v.y, v.z); }
+    geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight');
+    return geo;
+  }
+  function mergeColored(list) {
+    let nv = 0, ni = 0; for (const g of list) { nv += g.attributes.position.count; ni += g.index.count; }
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+    let o = 0, oi = 0;
+    for (const g of list) { const n = g.attributes.position.count; pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); col.set(g.attributes.color.array, o * 3); for (let i = 0; i < g.index.count; i++) idx[oi++] = g.index.array[i] + o; o += n; g.dispose(); }
+    const out = new T.BufferGeometry(); out.setAttribute('position', new T.BufferAttribute(pos, 3)); out.setAttribute('normal', new T.BufferAttribute(nor, 3)); out.setAttribute('color', new T.BufferAttribute(col, 3)); out.setIndex(new T.BufferAttribute(idx, 1));
+    out.computeBoundingSphere(); return out;
+  }
+  /* what people wear: a few palettes, picked at random but the same on every visit */
+  const SKINS = [0xf1c9a5, 0xe6b48f, 0xd29a74, 0xb27752, 0x8a5a3c, 0x5e3b27, 0xf5d6c0];
+  const HAIRS = [0x1f1712, 0x33211a, 0x4a3020, 0x6b4a2c, 0x9c7a4c, 0xc9a46c, 0x8f8a84, 0x2b1b12, 0x6e2c16];
+  const LUXTOP = [0xb08a5a, 0x3a3c40, 0x1f2b45, 0x5c1f24, 0x4e5436, 0xd8cfbf, 0x2d3e5c, 0x7d6a55, 0x8b3a3a, 0x445566];
+  const MTLTOP = [0x9e2b25, 0x1a1b1e, 0x4b5232, 0x1d2a44, 0xb58a2e, 0x2e5a6e, 0x5a2d4a, 0x3c3c3c, 0xc4b08e];
+  const LOWS = [0x1c2230, 0x1a1a1c, 0x55585e, 0xa89a80, 0x3b4d6b, 0x2c2a28, 0x4a3b30];
+  const SHOES = [0x141414, 0x3e2a1c, 0x22252b, 0xe8e6e0, 0x5b3a24];
+  const ACC = [0xc23b3b, 0xe0a92e, 0x2f6f8f, 0xdedad2, 0x3f6b48, 0x8c2f6b];
+  function look3(r, place, o = {}) {
+    const pick = a => a[(r() * a.length) | 0], f = o.sex ? o.sex === 'f' : r() < .5;
+    const sp = { sex: f ? 'f' : 'm', h: o.h || (f ? .93 : 1) * (.95 + r() * .1), w: f ? .93 : 1 + r() * .05, hw: f ? 1.04 : 1, skin: pick(SKINS), hair: pick(HAIRS), shoes: pick(SHOES) };
+    sp.hairStyle = o.hairStyle || (f ? pick(['long', 'bob', 'bun', 'long']) : pick(['short', 'short', 'short', 'bald']));
+    const tops = place === 'mtl' ? MTLTOP : LUXTOP;
+    sp.top = pick(tops); sp.bottom = pick(LOWS);
+    if (r() < .55) { sp.coat = sp.top; sp.long = true; }
+    if (f && !sp.coat && r() < .45) sp.skirt = pick([0x2a2f3a, 0x6b2430, 0x1c1c1c, 0x7a6a50]), sp.legs = r() < .5 ? 0x26262a : null;
+    if (place === 'mtl') { if (r() < .5) sp.tuque = pick(ACC); if (r() < .6) sp.scarf = pick(ACC); }
+    else if (r() < .25) sp.scarf = pick(ACC);
+    return Object.assign(sp, o);
+  }
+
+  /* ---------- furniture and things, to fill the rooms ----------
+     Merged into each place's static meshes; plain-colored pieces share one material colored per vertex. */
+  const DEC = {};
+  let GLOWPTS = null, BLOB_SOFT = null;
+  function tint(g, hex) { const c = new T.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new T.BufferAttribute(a, 3)); return g; }
+  const cbx = (hex, x0, y0, z0, x1, y1, z1) => { const g = boxGeo(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return addB(DEC.vc, tint(g, hex)); };
+  const cgx = (hex, g, x, y, z, rx = 0, ry = 0, rz = 0) => gx(DEC.vc, tint(g, hex), x, y, z, rx, ry, rz);
+  const lathe = (pts, seg = 20) => new T.LatheGeometry(pts.map(([r, y]) => new T.Vector2(Math.max(1e-4, r), y)), seg);
+  /* geometry in a little local frame (facing +z), then turned by ry and set at x, y, z */
+  function place(g, x, y, z, ry = 0) { g.rotateY(ry); g.translate(x, y, z); return g; }
+  function decMats() {
+    DEC.vc = look(std({ vertexColors: true, roughness: .55, envMapIntensity: .6 }));
+    DEC.velvet = look(std({ color: 0x6b0d16, roughness: .62, envMapIntensity: .5 }));
+    DEC.glaze = look(std({ color: 0x23407c, roughness: .1, envMapIntensity: 1.1 }));
+    DEC.leaf = look(std({ map: TX.leaf, alphaTest: .5, side: T.DoubleSide, roughness: .5, envMapIntensity: .5 }));
+    DEC.chrome = look(std({ color: 0xd6dbe0, roughness: .14, metalness: 1 }));
+    DEC.glass = look(std({ color: 0xdfe8f2, roughness: .03, transparent: true, opacity: .13, depthWrite: false, envMapIntensity: 1.3 }));
+    DEC.concrete = look(std({ map: TX.concrete, normalMap: TX.concreteN, color: 0xc9c7c2, roughness: 1 }), { ra: true });
+    DEC.granite = look(std({ map: TX.stone, normalMap: TX.stoneN, color: 0x77736c, roughness: 1.05 }), { ra: true });
+    DEC.steel = look(std({ color: 0xeef0f2, roughness: .05, metalness: 1, envMapIntensity: 1.4 }));
+    DEC.red = look(std({ color: 0xb3261e, roughness: .32, metalness: .25 }));
+    DEC.rug = look(std({ map: TX.rug, normalMap: TX.rugN, roughness: 1, envMapIntensity: .3 }), { ra: true });
+    BLOB_SOFT = basic({ map: TX.blob, transparent: true, opacity: .42, depthWrite: false, fog: false });
+  }
+  /* leaves: a palm frond (left half) and a broad fig leaf (right half), on a transparent ground */
+  function texLeaf() {
+    const W = 512, H = 256, c = cnv(W, H), g = c.getContext('2d');
+    g.lineCap = 'round';
+    for (let i = 0; i < 36; i++) {
+      const y = 196 - i * 5.4, k = i / 36, len = (1 - Math.pow(k, 1.5)) * 104 + 10;
+      for (const s of [-1, 1]) {
+        const gr = g.createLinearGradient(128, y, 128 + s * len, y - len * .6); gr.addColorStop(0, '#3e5a25'); gr.addColorStop(1, i % 3 ? '#7c9c48' : '#6a8a3c');
+        g.fillStyle = gr; g.beginPath(); g.moveTo(128, y + 3); g.quadraticCurveTo(128 + s * len * .45, y - len * .42 - 4, 128 + s * len, y - len * .66); g.quadraticCurveTo(128 + s * len * .5, y - len * .3, 128, y + 7); g.fill();
+      }
+    }
+    g.strokeStyle = '#5d6e33'; g.lineWidth = 5; g.beginPath(); g.moveTo(128, 256); g.lineTo(128, 4); g.stroke();
+    const cx = 384, gr = g.createLinearGradient(cx - 110, 0, cx + 110, 0); gr.addColorStop(0, '#2f5122'); gr.addColorStop(.5, '#4f7a32'); gr.addColorStop(1, '#2c4b1f');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(cx, 250);
+    for (let i = 0; i <= 40; i++) { const t = i / 40, y = 250 - t * 240, wv = Math.sin(t * Math.PI) * (.55 + .45 * Math.sin(t * Math.PI * .9 + .4)) * 112 + Math.sin(t * 31) * 3; g.lineTo(cx + wv, y); }
+    for (let i = 40; i >= 0; i--) { const t = i / 40, y = 250 - t * 240, wv = Math.sin(t * Math.PI) * (.55 + .45 * Math.sin(t * Math.PI * .9 + .4)) * 112 + Math.sin(t * 27) * 3; g.lineTo(cx - wv, y); }
+    g.fill();
+    g.strokeStyle = 'rgba(190,214,140,.55)'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx, 252); g.lineTo(cx, 16); g.stroke();
+    g.lineWidth = 1.6; for (let i = 1; i < 9; i++) { const y = 240 - i * 25; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(cx, y); g.quadraticCurveTo(cx + s * 40, y - 18, cx + s * 82 * Math.sin(Math.min(1, (250 - y) / 240) * Math.PI) , y - 34); g.stroke(); } }
+    TX.leaf = toTex(c); TX.leaf.wrapS = TX.leaf.wrapT = T.ClampToEdgeWrapping;
+  }
+  /* glows that all draw at once: small lights (sconces, reading lamps), each a point with its own size and color */
+  function glowPoints(parent, list) {
+    const n = list.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), sz = new Float32Array(n);
+    list.forEach((q, i) => { pos[i * 3] = q[0]; pos[i * 3 + 1] = q[1]; pos[i * 3 + 2] = q[2]; sz[i] = q[3]; const c = new T.Color(q[4]).multiplyScalar(q[5] == null ? 1 : q[5]); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 3)); g.setAttribute('size', new T.BufferAttribute(sz, 1));
+    if (!GLOWPTS) GLOWPTS = new T.ShaderMaterial(Object.assign({
+      uniforms: { map: { value: TX.glow }, uScale: { value: 600 } },
+      vertexShader: 'attribute float size; uniform float uScale; varying vec3 vC; void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = min(256.0, size * uScale / max(.1, -mv.z)); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform sampler2D map; varying vec3 vC; void main(){ gl_FragColor = vec4(vC * texture2D(map, gl_PointCoord).a, 1.0); }',
+      vertexColors: true, transparent: true, depthWrite: false, fog: false
+    }, ADD1));
+    const p = new T.Points(g, GLOWPTS); p.frustumCulled = false; parent.add(p); return p;
+  }
+  /* a rolling suitcase: the shell, its ribs, the handle up, two wheels */
+  function suitcaseGeo(hex) {
+    const L = [];
+    L.push(tint(boxGeo(.4, .56, .23).translate(0, .35, 0), hex));
+    for (const x of [-.11, 0, .11]) L.push(tint(boxGeo(.03, .5, .245).translate(x, .35, 0), new T.Color(hex).multiplyScalar(.75).getHex()));
+    for (const x of [-.13, .13]) L.push(tint(new T.CylinderGeometry(.009, .009, .36, 6).translate(x, .8, -.1), 0x2a2c30));
+    L.push(tint(boxGeo(.3, .035, .03).translate(0, .98, -.1), 0x1c1d20));
+    for (const x of [-.15, .15]) L.push(tint(new T.CylinderGeometry(.035, .035, .03, 10).rotateZ(Math.PI / 2).translate(x, .04, -.08), 0x111111));
+    return mergeGeos(L);
+  }
+  function suitcaseMesh(hex) { const m = new T.Mesh(suitcaseGeo(hex), DEC.vc); return m; }
+  function suitcase(hex, x, z, ry = 0) { const g = suitcaseGeo(hex); place(g, x, 0, z, ry); addB(DEC.vc, g); }
+  /* a kentia palm in a glazed pot */
+  function palm(g, x, z, seed) {
+    const r = mulberry32(seed);
+    addB(DEC.glaze, place(lathe([[0, 0], [.17, 0], [.2, .04], [.27, .2], [.31, .42], [.29, .56], [.32, .6], [.31, .63], [.27, .62]], 24), x, 0, z));
+    addB(BRASS, place(new T.TorusGeometry(.305, .012, 6, 32).rotateX(Math.PI / 2), x, .615, z));
+    cgx(0x1d150e, new T.CircleGeometry(.27, 20).rotateX(-Math.PI / 2), x, .6, z);
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      const ang = i / n * TAU + r() * .4, len = 1.05 + r() * .55, lift = .95 + r() * .45, droop = 1.6 + r() * .9, w = .55 + r() * .2;
+      const fg = new T.PlaneGeometry(1, 1, 2, 10), p = fg.attributes.position, uv = fg.attributes.uv, C = [[0, 0]];
+      let cx = 0, cy = 0; for (let k = 1; k <= 10; k++) { const a = lift - droop * (k - .5) / 10; cx += Math.cos(a) * len / 10; cy += Math.sin(a) * len / 10; C.push([cx, cy]); }
+      for (let k = 0; k < p.count; k++) { const u = p.getX(k) + .5, v = p.getY(k) + .5, [ax, ay] = C[Math.round(v * 10)], across = (u - .5) * w * Math.min(1, v / .22); p.setXYZ(k, ax, ay + Math.abs(u - .5) * w * .22, across); uv.setXY(k, u * .5, v); }
+      fg.computeVertexNormals(); fg.rotateY(ang); fg.translate(x, .58, z);
+      addB(DEC.leaf, fg);
+    }
+  }
+  /* a fiddle-leaf fig in a concrete planter */
+  function ficus(g, x, z, seed) {
+    const r = mulberry32(seed);
+    addB(DEC.concrete, place(boxGeo(.78, .72, .78), x, .36, z));
+    cgx(0x1d150e, new T.PlaneGeometry(.7, .7).rotateX(-Math.PI / 2), x, .715, z);
+    const trunks = [[0, 0, 2.3], [.12, .06, 1.9], [-.1, .08, 2.1]];
+    for (const [ox, oz, h] of trunks) {
+      const top = V3(x + ox * 3, h, z + oz * 3);
+      cgx(0x4a3626, capsule(V3(x + ox * .3, .7, z + oz * .3), top, .03, .018, 7), 0, 0, 0);
+      for (let i = 0; i < 18; i++) {
+        const t = .35 + r() * .65, px = lerp(x + ox * .3, top.x, t), py = lerp(.7, h, t) + r() * .15, pz = lerp(z + oz * .3, top.z, t), ang = r() * TAU, tilt = .5 + r() * .8, s = .8 + r() * .45 * (1 - t * .3);
+        const lg = new T.PlaneGeometry(.21 * s, .3 * s); lg.translate(0, .15 * s, 0);
+        const uv = lg.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, .5 + uv.getX(k) * .5);
+        lg.rotateX(tilt); lg.rotateY(ang); lg.translate(px, py, pz);
+        addB(DEC.leaf, lg);
+      }
+    }
+  }
+  /* brass posts and a red velvet rope, in front of a painting */
+  function rope(g, x0, z0, x1, z1) {
+    const post = () => lathe([[0, 0], [.15, 0], [.15, .02], [.07, .04], [.03, .08], [.022, .12], [.02, .86], [.032, .88], [.034, .9], [.045, .94], [.034, .985], [0, .995]], 16);
+    for (const [x, z] of [[x0, z0], [x1, z1]]) addB(BRASS, place(post(), x, 0, z));
+    const A = V3(x0, .9, z0), B = V3(x1, .9, z1), M = A.clone().add(B).multiplyScalar(.5); M.y -= .26;
+    addB(DEC.velvet, new T.TubeGeometry(new T.QuadraticBezierCurve3(A, M, B), 20, .021, 8, false));
+    blob(g, x0, z0, .5, .5); blob(g, x1, z1, .5, .5);
+  }
+  /* a marble bust on a column */
+  function bust(g, x, z, ry, seed) {
+    const r = mulberry32(seed), M = MARBLE;
+    addB(M, place(boxGeo(.5, .12, .5), x, .06, z)); addB(M, place(boxGeo(.4, .98, .4), x, .61, z)); addB(M, place(boxGeo(.48, .06, .48), x, 1.13, z));
+    addB(M, place(lathe([[0, 0], [.11, 0], [.11, .03], [.075, .06], [.08, .1], [0, .1]], 18), x, 1.16, z));
+    const B = [];
+    const chest = new T.SphereGeometry(1, 20, 12, 0, TAU, 0, Math.PI * .62); chest.scale(.21, .2, .12); chest.translate(0, 1.29, 0); B.push(chest);
+    B.push(capsule(V3(0, 1.4, -.005), V3(0, 1.56, .01), .048, .046, 10));
+    const hd = new T.SphereGeometry(1, 18, 14), hp = hd.attributes.position;
+    for (let i = 0; i < hp.count; i++) { const xx = hp.getX(i), y = hp.getY(i), zz = hp.getZ(i), jaw = y < 0 ? 1 + y * .24 : 1; hp.setXYZ(i, xx * .077 * jaw, y * .106, zz * .093 * (y < 0 ? 1 + y * .08 : 1) + (y < -.4 ? .012 * (-y - .4) : 0)); }
+    hd.computeVertexNormals(); hd.translate(0, 1.64, .015); B.push(hd);
+    B.push(ell(V3(0, 1.627, .107), .016, .024, .02, 8, 6));
+    const hair = new T.SphereGeometry(1, 16, 8, 0, TAU, 0, 1.7); hair.scale(.088, .114, .102); hair.rotateX(-.35); hair.translate(0, 1.645, .006); B.push(hair);
+    for (let i = 0; i < 9; i++) { const a = -1.3 + i * .33; B.push(ell(V3(Math.sin(a) * .08, 1.705 + Math.cos(a * 1.3) * .02, Math.cos(a) * .062 - .01), .024, .02, .022, 6, 5)); }   /* curls */
+    for (const b of B) { b.rotateY(ry + (r() - .5) * .05); b.translate(x, 0, z); addB(M, b); }
+    blob(g, x, z, .8, .8);
+  }
+  /* a wall light: a brass plate, an arm, two candles with their flames */
+  function sconce(x, y, z, ry, glows) {
+    const L = [boxGeo(.1, .24, .02).translate(0, 0, .01), capsule(V3(0, -.03, .02), V3(0, .02, .16), .012, .01, 6), boxGeo(.26, .018, .03).translate(0, .02, .16)];
+    for (const s of [-1, 1]) L.push(lathe([[0, 0], [.03, 0], [.035, .015], [.02, .03], [0, .03]], 10).translate(s * .12, .028, .16));
+    for (const b of L) addB(BRASS, place(b, x, y, z, ry));
+    for (const s of [-1, 1]) {
+      addB(MAT_WHITE, place(new T.CylinderGeometry(.012, .012, .09, 8).translate(s * .12, .1, .16), x, y, z, ry));
+      addB(LAMP_LENS, place(ell(V3(s * .12, .16, .16), .011, .02, .011, 6, 5), x, y, z, ry));
+      const c = Math.cos(ry), sn = Math.sin(ry), lx = s * .12, lz = .16;
+      glows.push([x + lx * c + lz * sn, y + .165, z - lx * sn + lz * c, .32, 0xffc070, .9]);
+    }
+  }
+  /* airport seats on a beam, n of them, facing +z before ry */
+  function seats(x, z, ry, n, col = 0x1b1c20) {
+    const L = [], w = .62;
+    for (let i = 0; i < n; i++) {
+      const sx = (i - (n - 1) / 2) * w;
+      L.push(tint(boxGeo(.52, .08, .46).translate(sx, .45, .02), col));
+      L.push(tint(boxGeo(.52, .5, .07).rotateX(-.17).translate(sx, .74, -.21), col));
+    }
+    for (let i = 0; i <= n; i++) L.push(tint(boxGeo(.05, .05, .42).translate((i - n / 2) * w, .62, 0), 0x2a2c31), tint(boxGeo(.04, .17, .05).translate((i - n / 2) * w, .53, .13), 0x2a2c31));
+    L.push(tint(boxGeo(n * w + .1, .06, .1).translate(0, .38, -.06), 0xb9bec4));
+    for (const s of [-1, 1]) { L.push(tint(boxGeo(.06, .36, .06).translate(s * (n * w / 2 - .25), .19, -.06), 0xb9bec4), tint(boxGeo(.08, .03, .55).translate(s * (n * w / 2 - .25), .015, -.06), 0xb9bec4)); }
+    addB(DEC.vc, place(mergeGeos(L), x, 0, z, ry));
+  }
+  /* a belt barrier post: a weighted base, a chrome pole */
+  function beltPost(x, z) { cgx(0x15171a, new T.CylinderGeometry(.16, .17, .03, 18), x, .015, z); addB(DEC.chrome, place(new T.CylinderGeometry(.028, .028, .92, 10), x, .49, z)); cgx(0x15171a, new T.CylinderGeometry(.04, .035, .07, 12), x, .97, z); }
+  function belt(x0, z0, x1, z1) { const L = Math.hypot(x1 - x0, z1 - z0), g = tint(boxGeo(.006, .05, L), 0x1f3a73); g.rotateY(Math.atan2(x1 - x0, z1 - z0)); g.translate((x0 + x1) / 2, .91, (z0 + z1) / 2); addB(DEC.vc, g); }
+
+  function decorLux(g) {
+    const gilt = FRAME_GILT, glows = [];
+    /* the hall: a rug, palms in the corners, busts by the door with paintings over them, more paintings, ropes, wall lights */
+    const rz = -8.3;
+    addB(DEC.rug, place(new T.PlaneGeometry(5.4, 3.6).rotateX(-Math.PI / 2), 0, .009, rz));
+    cbx(0x1a2140, -2.72, 0, rz - 1.82, 2.72, .008, rz - 1.8); cbx(0x1a2140, -2.72, 0, rz + 1.8, 2.72, .008, rz + 1.82); cbx(0x1a2140, -2.72, 0, rz - 1.82, -2.7, .008, rz + 1.82); cbx(0x1a2140, 2.7, 0, rz - 1.82, 2.72, .008, rz + 1.82);
+    for (const [x, z, s] of [[-7.0, -1.65, 3], [7.0, -1.65, 4], [-7.0, -12.15, 5], [7.0, -12.15, 6]]) { palm(g, x, z, s); blob(g, x, z, 1.2, 1.2); }
+    for (const [x, s] of [[-3.15, 21], [3.15, 22]]) { bust(g, x, -12.55, 0, s); deco(g, gilt, s, .95, 1.2, x, 3.0, -12.97, 0); }
+    deco(g, gilt, 13, .85, 1.1, -6.65, 2.8, -12.97, 0); deco(g, gilt, 14, .85, 1.1, 6.65, 2.8, -12.97, 0);
+    deco(g, gilt, 15, .9, 1.15, -7.98, 2.8, -3.0, Math.PI / 2); deco(g, gilt, 16, .9, 1.15, -7.98, 2.8, -10.7, Math.PI / 2);
+    deco(g, gilt, 17, .9, 1.15, 7.98, 2.8, -3.0, -Math.PI / 2); deco(g, gilt, 18, .9, 1.15, 7.98, 2.8, -10.7, -Math.PI / 2);
+    rope(g, -7.05, -5.45, -7.05, -8.25); rope(g, 7.05, -5.45, 7.05, -8.25);
+    for (const z of [-1.65, -4.35, -9.35, -12.05]) { sconce(-7.88, 3.25, z, Math.PI / 2, glows); sconce(7.88, 3.25, z, -Math.PI / 2, glows); }
+    for (const x of [-5.1, 5.1]) sconce(x, 3.25, -12.88, 0, glows);
+    /* gallery A: a glass case with an armillary sphere, a small salon of paintings */
+    const vx = -4.3, vz = -15.3;
+    addB(DEC.vc, place(tint(boxGeo(.78, .95, .78), 0x3a2516), vx, .475, vz)); cbx(0x2a1a10, vx - .41, .93, vz - .41, vx + .41, .97, vz + .41);
+    addB(DEC.glass, place(boxGeo(.7, .62, .7), vx, 1.28, vz));
+    addB(BRASS, place(new T.CylinderGeometry(.06, .08, .03, 16), vx, .985, vz)); addB(BRASS, place(new T.CylinderGeometry(.012, .012, .16, 8), vx, 1.06, vz));
+    for (const [rx, rz] of [[Math.PI / 2, 0], [0, 0], [0, Math.PI / 2], [Math.PI / 2, .41]]) addB(BRASS, place(new T.TorusGeometry(.17, .007, 6, 40).rotateX(rx).rotateZ(rz), vx, 1.3, vz));
+    addB(BRASS, place(new T.SphereGeometry(.045, 14, 10), vx, 1.3, vz));
+    blob(g, vx, vz, 1.1, 1.1);
+    deco(g, gilt, 19, .7, .9, -5.58, 2.3, -15.6, Math.PI / 2);
+    /* gallery B, the gate: a desk with its agent, a lane of belts, seats for those waiting, luggage */
+    const dx = 2.45, dz = -35.95;
+    cbx(0xe6e8eb, dx - .62, 0, dz - .27, dx + .62, 1.0, dz + .27); cbx(0x14306a, dx - .63, .08, dz + .27, dx + .63, .92, dz + .29);
+    cbx(0x8a9099, dx - .7, 1.0, dz - .32, dx + .7, 1.04, dz + .32);
+    cgx(0x0b0d12, boxGeo(.42, .27, .03), dx - .1, 1.24, dz - .12, -.15, Math.PI, 0); cgx(0x2a2d33, boxGeo(.05, .14, .05), dx - .1, 1.1, dz - .1);
+    quad(g, basic({ map: texText([{ text: 'GATE 7', size: 70, weight: 800, color: '#ffc15e', spacing: 6 }], { w: 512, h: 128, bg: '#14306a', align: 'center', top: 92 }) }), .6, .15, dx, .8, dz + .295);
+    blob(g, dx, dz, 1.8, 1.1);
+    for (const s of [-1, 1]) { beltPost(s * 1.0, -34.95); beltPost(s * 1.0, -36.5); belt(s * 1.0, -34.95, s * 1.0, -36.5); }
+    seats(-3.92, -33.75, Math.PI, 4); blob(g, -3.92, -33.75, 3.2, 1.0);
+    suitcase(0x7a1f24, -2.02, -35.7, .3); suitcase(0x2f4a3a, -5.55, -33.5, -1.2); suitcase(0x3b3f46, 4.6, -35.8, 2.6);
+    glowPoints(g, glows);
+  }
+  function decorMtl(g, X) {
+    const glows = [];
+    /* the arrival hall: Bonjour-Hi in neon on the concrete, seats along the wall, a mobile turning under the beams, figs */
+    const neon = cnv(1024, 400), q = neon.getContext('2d');
+    q.fillStyle = '#000'; q.fillRect(0, 0, 1024, 400); q.lineJoin = q.lineCap = 'round';
+    const tube = (text, x, y, size, col, core) => {
+      q.font = 'italic 800 ' + size + 'px Archivo, system-ui, sans-serif';
+      for (const [lw, blur, c, a] of [[22, 46, col, .55], [13, 20, col, .95], [5, 6, core, 1]]) { q.globalAlpha = a; q.shadowColor = col; q.shadowBlur = blur; q.strokeStyle = c; q.lineWidth = lw; q.strokeText(text, x, y); }
+      q.globalAlpha = 1; q.shadowBlur = 0;
+    };
+    tube('Bonjour,', 70, 190, 190, '#ff3d9a', '#ffd6ea'); tube('Hi!', 610, 345, 170, '#3fd9ff', '#e3fbff');
+    const nm = basic(Object.assign({ map: toTex(neon), transparent: true, depthWrite: false, fog: false }, ADD)); nm.color.setRGB(1.4, 1.4, 1.4);
+    quad(g, nm, 3.8, 1.48, -4.1, 3.05, -8.97, 0);
+    const pool = basic(Object.assign({ map: TX.glow, color: 0xff4fa3, transparent: true, opacity: .2, depthWrite: false, fog: false }, ADD));
+    quad(g, pool, 6.4, 3.6, -4.1, 2.9, -8.96, 0).layers.set(1);
+    const fl = mesh(new T.PlaneGeometry(4.2, 2.4), basic(Object.assign({ map: TX.glow, color: 0xff3d9a, transparent: true, opacity: .09, depthWrite: false, fog: false }, ADD)), -4.1, .006, -8.2, g); fl.rotation.x = -Math.PI / 2; fl.layers.set(1);
+    seats(-4.1, -8.4, 0, 4); blob(g, -4.1, -8.4, 3.0, 1.0);
+    suitcase(0x1d2a44, -2.55, -8.1, .4); suitcase(0xb9a07a, 5.2, -2.2, -.4);
+    ficus(g, -5.95, -7.4, 41); ficus(g, 5.75, -8.3, 42); ficus(g, -8.1, -54.5, 43); ficus(g, 8.1, -54.5, 44);
+    for (const [x, z] of [[-5.95, -7.4], [5.75, -8.3], [-8.1, -54.5], [8.1, -54.5]]) blob(g, x, z, 1.3, 1.3);
+    /* the mobile: three levels, each a rod with a disc at one end and the next level at the other, slowly turning */
+    const lv = [], spec = [[1.7, .5, [.32, 0xc0281f]], [1.15, .55, [.24, 0x111214]], [.8, .45, [.17, 0xe1b228], [.12, 0x1f4aa0]]];
+    let parent = g, py = 4.95, px = 3.1, pz = -4.4, hang = 1.25;
+    for (let i = 0; i < 3; i++) {
+      const [L, drop] = spec[i], piv = new T.Group(); piv.position.set(px, py, pz); parent.add(piv); lv.push(piv);
+      const parts = [tint(new T.CylinderGeometry(.004, .004, hang, 4).translate(0, hang / 2, 0), 0x111111), tint(new T.CylinderGeometry(.007, .007, L, 6).rotateZ(Math.PI / 2), 0x111111)];
+      const d = spec[i][2]; parts.push(tint(new T.CylinderGeometry(d[0], d[0], .01, 28).rotateX(Math.PI / 2).rotateY(i * .9).translate(-L / 2, -d[0] - .05, 0), d[1]), tint(new T.CylinderGeometry(.002, .002, .06, 3).translate(-L / 2, -.03, 0), 0x111111));
+      if (i === 2) { const e = spec[i][3]; parts.push(tint(new T.CylinderGeometry(e[0], e[0], .01, 24).rotateX(Math.PI / 2).rotateY(.4).translate(L / 2, -e[0] - .04, 0), e[1])); }
+      piv.add(new T.Mesh(mergeGeos(parts), DEC.vc));
+      parent = piv; px = L / 2; py = -drop; pz = 0; hang = drop;
+    }
+    ticks.push((dt, t) => { if (placeNow !== 'mtl') return; lv[0].rotation.y = t * .11; lv[1].rotation.y = -t * .19 + 1; lv[2].rotation.y = t * .31 + 2; });
+    /* the rooms: a sculpture in each, on the side away from the stop's work */
+    const cubes = [[.62, 0x15161a, 0], [.5, 0xe9e6df, .45], [.38, 0xb3261e, .9]]; let cy = 0;
+    for (const [s, c, a] of cubes) { cgx(c, boxGeo(s, s, s), 3.1, cy + s / 2, -18.4, 0, a, 0); cy += s; }
+    blob(g, 3.1, -18.4, 1.2, 1.2);
+    addB(DEC.concrete, place(boxGeo(1.0, .12, .75), -2.6, .06, -23.3));
+    const r = mulberry32(81), st = [[-.19, .12, .2, .5, .22], [.19, .12, .2, .5, .22], [0, .62, .68, .13, .26], [0, .75, .3, .38, .23], [0, 1.13, .98, .12, .21], [0, 1.25, .25, .22, .21]];
+    for (const [x0, y0, w, h, d] of st) addB(DEC.granite, place(boxGeo(w, h, d).rotateZ((r() - .5) * .08).rotateY((r() - .5) * .12), -2.6 + x0, y0 + h / 2, -23.3));
+    blob(g, -2.6, -23.3, 1.4, 1.1);
+    addB(MAT_WHITE, place(boxGeo(.9, .45, .9), 2.9, .225, -33.3));
+    for (const [rr, x0, z0] of [[.32, 0, 0], [.2, .27, .2], [.13, -.26, -.21]]) addB(DEC.steel, place(new T.SphereGeometry(rr, 40, 28), 2.9 + x0, .45 + rr, -33.3 + z0));
+    blob(g, 2.9, -33.3, 1.3, 1.3);
+    addB(DEC.red, place(new T.TorusGeometry(1.15, .075, 16, 72, Math.PI * 1.26).rotateZ(-Math.PI * .13), -2.7, .43, -51.0));
+    blob(g, -2.7, -51.0, 2.8, .7);
+    glowPoints(g, glows);
+  }
+
+  /* ---------- who is where ----------
+     Nobody stands between a stop's camera and its work, nor in a doorway the camera walks through. */
+  function buildPeople() {
+    PMAT = look(std({ vertexColors: true, roughness: .74, envMapIntensity: .55 }));
+    const few = LOW;   // phones: about half as many
+    const W = (path, o = {}) => Object.assign({ path: path.map(([x, z, pause, look]) => ({ x, z, pause, look })), speed: .85, stride: 1.25 }, o);
+    let n = 0; const rr = () => mulberry32(1000 + (n++) * 7919);
+    const add = (place, o, beh, x, z, yaw = 0, skip) => { if (few && skip) return null; return person(place, look3(rr(), place, o), beh, x, z, yaw); };
+    /* Luxembourg: the hall */
+    add('lux', { sex: 'f', top: 0xb08a5a, coat: 0xb08a5a, long: true, hairStyle: 'bun' }, { look: [-7.98, 2.9, -6.6], arms: 'front' }, -6.2, -6.35, -Math.PI / 2 - .12);
+    add('lux', { sex: 'm', top: 0x2d3e5c, coat: 0x2a2d33, long: true }, { look: [-7.98, 3.0, -7.0], arms: 'behind' }, -6.35, -7.35, -Math.PI / 2 + .1, true);
+    add('lux', {}, { sit: true, seat: .53, look: [7.98, 3.0, -6.85], arms: 'lap' }, 5.25, -6.85, Math.PI / 2);
+    add('lux', {}, W([[-5.4, -9.0], [-5.4, -11.5, 3.5, [-3.9, 1.4, -10.2]], [-2.5, -11.7], [-2.3, -9.0, 3, [-3.9, 1.4, -10.2]]]), 0, 0);
+    add('lux', { sex: 'm', top: 0x1c1f26, bottom: 0x1c1f26, hairStyle: 'short', shoes: 0x0e0e0e, collar: 0xe8e8e8 }, { arms: 'behind' }, 6.3, -11.3, -Math.PI * .75);
+    add('lux', { sex: 'f', h: .78, w: .85, hw: .9, top: 0xd65a4a, hairStyle: 'long' }, { look: [-3.9, 1.3, -10.2], arms: 'front' }, -2.0, -11.6, -1.1, true);
+    /* gallery A */
+    add('lux', {}, { look: [3.7, 2.0, -24.98], arms: 'pocket' }, 3.3, -23.35, Math.PI + .2);
+    add('lux', { sex: 'f' }, { sit: true, seat: .53, look: [-3.7, 2.0, -24.98], arms: 'lap' }, 1.6, -19.55, Math.PI, true);
+    add('lux', {}, W([[3.9, -15.4, 4, [5.58, 2.0, -16.6]], [3.6, -18.0], [3.9, -21.0, 5, [5.58, 1.95, -21.9]], [3.5, -18.4]], { speed: .78 }), 0, 0);
+    /* gallery B and the gate */
+    add('lux', { sex: 'f', top: 0x14306a, bottom: 0x14306a, skirt: 0x14306a, hairStyle: 'bun', scarf: 0xc23b3b }, { look: [0, 1.6, -30], arms: 'rail' }, 2.45, -36.55, 0);
+    add('lux', { pack: 0x2f4a3a }, { look: [-3.3, 2.75, -36.9], arms: 'case' }, -2.4, -35.55, Math.PI + .25);
+    add('lux', {}, { sit: true, seat: .49, arms: 'phone', down: true }, -3.61, -33.68, Math.PI);
+    add('lux', { sex: 'f' }, { sit: true, seat: .49, look: [-3.3, 2.75, -36.9], arms: 'lap' }, -4.85, -33.68, Math.PI, true);
+    add('lux', {}, { sit: true, seat: .53, look: [0, 1.4, -37.3], arms: 'lap' }, -1.65, -31.55, Math.PI, true);
+    add('lux', { sex: 'f' }, { look: [-5.58, 1.95, -28.7], arms: 'behind' }, -4.25, -28.5, -Math.PI / 2 + .15);
+    /* the cabin: a flight attendant at the door, passengers in about half the seats (posed once, merged) */
+    add('cabin', { sex: 'f', top: 0x14306a, bottom: 0x14306a, skirt: 0x14306a, hairStyle: 'bun', scarf: 0xc23b3b, legs: 0x2a2626 }, { look: [0, 1.6, 1.5], arms: 'front' }, .95, -1.65, -Math.PI / 2 - .5);
+    passengers(few);
+    /* Montréal: the arrival hall */
+    add('mtl', { pack: 0x3c3c3c }, { look: [12, 3, -3.5], arms: 'pocket' }, 5.55, -3.1, Math.PI / 2 - .1);
+    add('mtl', { sex: 'f' }, { look: [12, 3, -6.5], arms: 'front' }, 5.45, -5.9, Math.PI / 2 + .15, true);
+    add('mtl', {}, W([[3.8, .6], [3.9, -7.4, .8], [3.4, -7.6], [3.3, .4, .8]], { arms: 'pull', carry: 0x7a1f24, speed: 1.05 }), 0, 0);
+    add('mtl', {}, { sit: true, seat: .49, arms: 'phone', down: true }, -4.41, -8.36, 0);
+    add('mtl', { sex: 'f' }, { sit: true, seat: .49, look: [3, 1.6, -2], arms: 'lap' }, -3.17, -8.36, 0, true);
+    /* the rooms */
+    add('mtl', {}, { look: [5.18, 2.0, -12.2], arms: 'behind' }, 3.85, -12.35, Math.PI / 2);
+    add('mtl', { sex: 'f' }, { sit: true, seat: .48, look: [0, 1.6, -21], arms: 'lap' }, 1.5, -14.75, Math.PI, true);
+    add('mtl', { sex: 'f' }, { look: [-5.18, 1.9, -28.5], arms: 'front' }, -3.9, -28.45, -Math.PI / 2);
+    add('mtl', {}, { look: [-2.6, .9, -23.3], arms: 'pocket' }, -1.3, -22.2, -2.3, true);
+    add('mtl', {}, W([[3.7, -35.2, 4, [5.18, 2.0, -34.2]], [3.5, -37.6], [3.7, -40.0, 5, [5.18, 1.9, -39.5]], [3.4, -37.8]], { speed: .8 }), 0, 0);
+    add('mtl', { sex: 'f' }, { look: [-5.18, 2.0, -45.2], arms: 'front' }, -3.85, -45.0, -Math.PI / 2 - .1);
+    add('mtl', {}, { look: [-5.18, 2.0, -45.2], arms: 'behind' }, -3.95, -46.0, -Math.PI / 2 + .2, true);
+    /* the last room, by the glass */
+    add('mtl', { sex: 'f', hairStyle: 'long' }, { look: [-10, 4, -90], arms: 'front' }, -5.35, -65.2, Math.PI + .08);
+    add('mtl', {}, { look: [-6, 4, -90], arms: 'pocket' }, -4.7, -65.3, Math.PI - .05, true);
+    add('mtl', {}, { sit: true, seat: .48, look: [4, 6, -90], arms: 'lap' }, 3.7, -64.05, Math.PI);
+    add('mtl', { sex: 'f' }, W([[-1.0, -65.05], [6.6, -65.05, 4, [9, 3, -80]], [6.2, -64.9], [-1.4, -64.95, 4, [-3, 3, -80]]], { speed: .7 }), 0, 0, 0, true);
+    ticks.push((dt, t) => { for (const p of PEOPLE) if (p.place === placeNow) personTick(p, dt, t); });
+  }
+  /* about half the seats taken: dozing, reading, looking out; the row in front of the visitor's seat stays free */
+  function passengers(few) {
+    const r = mulberry32(4242), list = [], X = CAB.X, xs = [-1.51, -1.03, -.55, .55, 1.03, 1.51];
+    for (let z = -2.6; z > -20.6; z -= .81) for (const x of xs) {
+      if (x < 0 && (Math.abs(z - CAB.seat.z) < .05 || Math.abs(z - CAB.seat.z - .81) < .05)) continue;
+      if (r() > (few ? .25 : .55)) continue;
+      const sp = look3(r, 'lux'), { geo, J } = personGeo(Object.assign({ h: 1, w: 1, hw: 1 }, sp, { coat: null, long: false, skirt: sp.skirt && null }), .3), b = pBones(J);
+      const kind = r(), hy = .525 + .12 * sp.h;
+      b[0].position.set(0, hy, .06);   /* (forward enough that the head rests on the headrest, not in it) */
+      for (const [T0, S0] of [[PB.thighL, PB.shinL], [PB.thighR, PB.shinR]]) { b[T0].rotation.x = -1.4; b[S0].rotation.x = 1.25; }
+      b[PB.spine].rotation.x = -.13; b[PB.chest].rotation.x = -.04;
+      poseArms(b, kind < .3 ? 'phone' : 'lap', 0, 0, r() * 9, 0);
+      if (kind < .3) { b[PB.head].rotation.x = .5; b[PB.neck].rotation.x = .2; }
+      else if (kind < .55) { b[PB.head].rotation.set(.18, 0, (x < 0 ? 1 : -1) * .32); b[PB.neck].rotation.x = .12; }   /* asleep */
+      else b[PB.head].rotation.y = x === -1.51 || x === 1.51 ? Math.sign(x) * .7 : (r() - .5) * .5;
+      bakePose(geo, b, J); geo.translate(x, 0, z); list.push(geo);
+    }
+    if (list.length) { const m = new T.Mesh(mergeColored(list), DEC.vc); m.matrixAutoUpdate = false; G.cabin.add(m); }
+  }
+
   /* ---------- sizes: the camera frames each artwork on the page's photo box ---------- */
   function resize() {
     if (!R) return;
@@ -5053,6 +5878,7 @@ const Museum = (() => {
     R.setSize(VW, VH, false);
     if (MIR.rt) { const pr = R.getPixelRatio() * .5; MIR.rt.setSize(Math.max(2, Math.round(VW * pr)), Math.max(2, Math.round(VH * pr))); }
     const asp = VW / VH; FOV = asp >= 1.15 ? 50 : lerp(68, 50, clamp((asp - .5) / .65));
+    if (GLOWPTS) GLOWPTS.uniforms.uScale.value = VH * R.getPixelRatio() / (2 * Math.tan(FOV * D2R / 2));
     CAM.aspect = asp;
     for (const k of KEYS) {
       if (k.rest) { const r = rest(k.rest); if (r) { k.x = r.x; k.y = r.y; k.z = r.z; k.yaw = r.yaw; k.sy = r.sy; hang(k.rest); } }
@@ -5113,16 +5939,24 @@ const Museum = (() => {
         MIR.v = { cp: new T.Vector3(), rot: new T.Matrix4(), look: new T.Vector3(), tgt: new T.Vector3(), plane: new T.Plane(), clip: new T.Vector4(), q: new T.Vector4() };
         MIR.on = true;
       }
-      const tm = api.tm = [['start', Date.now()]], bar = $('opening'), mark = n => { tm.push([n, Date.now()]); if (bar) bar.style.setProperty('--p', Math.min(1, .12 + tm.length / 15).toFixed(3)); };
-      texGlow(); texBlob(); texStone(); mark('stone'); await pause(); texPave(); mark('pave'); await pause(); texDoor(); mark('door'); await pause(); texConcrete(); mark('concrete'); await pause(); texPolished(); mark('polished'); await pause();
-      texHerring(); mark('herring'); await pause(); texSilk(); texMarble(); mark('silk+marble'); await pause();
+      const tm = api.tm = [['start', Date.now()]], bar = $('opening'), mark = n => { tm.push([n, Date.now()]); if (bar) bar.style.setProperty('--p', Math.min(1, .1 + tm.length / 17).toFixed(3)); };
+      /* the resolution: the screen's, but no more than about 4 million pixels (a 4K or Retina screen draws a little softer), and
+         a step lower to begin with on a graphics chip built into the processor (the steps adjust by themselves after that) */
+      Q.pr = Math.min(window.devicePixelRatio || 1, LOW ? 1.5 : 2, Math.sqrt(4.2e6 / Math.max(1, innerWidth * innerHeight)));
+      try { const gl = R.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; api.gpu = name; if (/Intel|Radeon\(TM\) Graphics|Radeon Graphics|UHD|Iris|Mali|Adreno|PowerVR/i.test(name) && !/RTX|GTX|Radeon RX|Arc A/i.test(name)) Q.k = .85; } catch (e) {}
+      R.setPixelRatio(Q.pr * Q.k);
+      BLANK = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); BLANK.colorSpace = T.SRGBColorSpace; BLANK.needsUpdate = true;
+      await genAll(mark); await pause();
+      texGlow(); texBlob(); texPave(); texDoor(); texLeaf(); mark('canvas textures'); await pause();
       SHADOW = basic({ map: TX.shadow, transparent: true, opacity: .5, depthWrite: false, fog: false });
       BLOB = basic({ map: TX.blob, transparent: true, opacity: .62, depthWrite: false, fog: false });
-      FRAME_BLACK = std({ color: 0x0d0f13, roughness: .42, metalness: .25 }); FRAME_BLACK.userData = { profile: 'flat', fw: .035 };
-      MAT_WHITE = std({ color: 0xf3f0e8, roughness: .9 });
-      FRAME_GILT = std({ color: 0xc49a52, metalness: 1, roughness: .3 }); FRAME_GILT.userData = { profile: 'gilt', fw: .075 };
-      LAMP_BLACK = std({ color: 0x111215, roughness: .35, metalness: .6 }); LAMP_BRASS = std({ color: 0xb9914f, roughness: .3, metalness: 1 });
+      FRAME_BLACK = look(std({ color: 0x0d0f13, roughness: .42, metalness: .25 })); FRAME_BLACK.userData = { profile: 'flat', fw: .035 };
+      MAT_WHITE = look(std({ color: 0xf3f0e8, roughness: .9 }));
+      FRAME_GILT = look(std({ color: 0xc49a52, metalness: 1, roughness: .3 })); FRAME_GILT.userData = { profile: 'gilt', fw: .075 };
+      LAMP_BLACK = look(std({ color: 0x111215, roughness: .35, metalness: .6 })); LAMP_BRASS = look(std({ color: 0xb9914f, roughness: .3, metalness: 1 }));
+      BRASS = look(std({ color: 0xb98a46, metalness: 1, roughness: .26 }));
       LAMP_LENS = basic({ color: 0xffffff, fog: false }); LAMP_LENS.color.setRGB(2.2, 2.0, 1.7);
+      decMats();
       BEAM = new T.ShaderMaterial(Object.assign({
         uniforms: { uC: { value: new T.Color(1, .86, .66) }, uK: { value: .06 } },
         vertexShader: 'varying float vY, vE; void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vE = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
@@ -5130,15 +5964,19 @@ const Museum = (() => {
         transparent: true, depthWrite: false, side: T.DoubleSide, fog: false
       }, ADD1));
       rig();
-      buildLux(); mark('lux'); await pause(); buildCabin(); mark('cabin'); await pause(); buildMtl(); mark('mtl');
+      CAM.layers.enable(1);   /* (layer 1: what the floor's reflection leaves out) */
+      buildLux(); mark('lux'); await pause(); buildCabin(); mark('cabin'); await pause(); buildMtl(); mark('mtl'); await pause();
+      buildPeople(); mark('people');
       G.out = CAB.out;
       KEYS.sort((a, b) => a.P - b.P);
+      canvas.style.visibility = 'hidden';   /* (until everything has been drawn once) */
       world.insertBefore(canvas, world.firstChild);
       veil = document.createElement('div'); veil.className = 'museum-veil'; veil.setAttribute('aria-hidden', 'true'); canvas.after(veil);
       vig = document.createElement('div'); vig.className = 'museum-vig'; vig.setAttribute('aria-hidden', 'true'); veil.after(vig);
       api.on = true;
       root.classList.add('m3d');
       resize();
+      await warm(); mark('compile');
       /* each place's own light, baked once: Luxembourg's galleries, the cabin, Montréal's rooms */
       if (!LOW) {
         const pmg = new T.PMREMGenerator(R);
@@ -5147,10 +5985,11 @@ const Museum = (() => {
         pmg.dispose();
       } else { ENV.lux = ENV.mtl = ENV.base; ENVK.lux = .3; ENVK.mtl = .26; }   // phones: the neutral studio light everywhere, no time spent baking
       ENV.cabin = ENV.base;   // the cabin keeps the neutral studio light: white panels, soft and even
+      await pause(); warmDraw(); mark('first draw');
       placeNow = '';
       cur = pose(P); setPlace(cur.place); applyPose(cur);
-      try { R.compile(S, CAM); } catch (e) {}
-      mark('compile');
+      setQuality(Q.k);
+      canvas.style.visibility = '';
       Ticker.add(loop);
       return true;
     } catch (e) {
@@ -5163,7 +6002,8 @@ const Museum = (() => {
   api.doors = mode => { if (api.on) resetDoors(mode); };
   api.blast = (x, y, pw) => { if (api.on) blastDoors(x, y, pw); };
   api.doorGap = () => (CAM ? CAM.position.z - DOOR.z : 9);
-  api.debug = () => ({ P, place: placeNow, cam: CAM && CAM.position.toArray().map(v => +v.toFixed(2)), calls: R && R.info.render.calls, tris: R && R.info.render.triangles, arts: ARTS.map(a => a.id + ':' + a.shown) });
+  api.debug = () => ({ P, place: placeNow, cam: CAM && CAM.position.toArray().map(v => +v.toFixed(2)), calls: R && R.info.render.calls, tris: R && R.info.render.triangles, arts: ARTS.map(a => a.id + ':' + a.shown), quality: Q.k, programs: R && R.info.programs.length, people: PEOPLE.length, gpu: api.gpu });
+  api.inner = () => ({ R, S, CAM, Q, PEOPLE, setQuality, MIR, TX });
   return api;
 })();
 
