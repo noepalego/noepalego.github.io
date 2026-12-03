@@ -24,6 +24,9 @@
 <meta name="twitter:card" content="summary_large_image">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lights/RectAreaLightUniformsLib.js" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/lights/RectAreaLightTexturesLib.js" crossorigin>
 <link rel="preconnect" href="https://thumb.wikimedia.org">
 <link rel="preconnect" href="https://upload.wikimedia.org">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","name":"Noé Palego","url":"https://noepalego.github.io/","image":"https://noepalego.github.io/assets/noe.jpg","jobTitle":"Computer engineering student","affiliation":{"@type":"CollegeOrUniversity","name":"Polytechnique Montréal"},"address":{"@type":"PostalAddress","addressLocality":"Montréal","addressRegion":"QC","addressCountry":"CA"},"sameAs":["https://github.com/noepalego","https://www.linkedin.com/in/noepaleg"],"knowsLanguage":["fr","en","es"],"knowsAbout":["Cybersecurity","Penetration testing","Microsoft Azure","Applied cryptography","Artificial intelligence","Python"]}</script>
@@ -574,7 +577,9 @@ html.m3d:not(.intro-done) .lens .name{font-size:calc(var(--name-size) * .74)}   
 .opening i{width:9px;height:9px;border-radius:50%;background:var(--fire);animation:opening 1s ease-in-out infinite alternate}
 @keyframes opening{to{transform:scale(.4);opacity:.4}}
 html.loading .opening{display:flex}
-.opening::after{content:"";position:absolute;left:50%;top:calc(100% + 16px);width:168px;height:2px;margin-left:-84px;border-radius:2px;background:linear-gradient(90deg,var(--fire) calc(var(--p,0) * 100%),rgba(237,240,234,.14) 0);transition:background .3s}
+/* the bar glides toward the end of the step under way (a composited transform: it keeps moving while the page is busy) */
+.opening::before,.opening::after{content:"";position:absolute;left:50%;top:calc(100% + 16px);width:168px;height:2px;margin-left:-84px;border-radius:2px;background:rgba(237,240,234,.14)}
+.opening::after{background:var(--fire);transform-origin:0 50%;transform:scaleX(var(--p,0));transition:transform var(--pd,.6s) cubic-bezier(.25,.6,.35,1);will-change:transform}
 html.reduced .museum,html.reduced .museum-veil{display:none}
 html.reduced.m3d .scene .photo,html.reduced.m3d .atlas-box{visibility:visible!important;transform:none!important}
 /* a struggling graphics card: no blur behind the cards (it is redone every frame over the moving 3D), a denser fill instead */
@@ -744,8 +749,8 @@ html.loading .intro-ui{opacity:0}
 
     <article class="scene stop has-toy" id="stop1" aria-labelledby="t1">
       <figure class="photo">
-        <img crossorigin="anonymous" alt="Luxembourg City at night, the old town of the Grund lit along the river" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1280px-Luxembourg_City_Night_Wikimedia_Commons.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/960px-Luxembourg_City_Night_Wikimedia_Commons.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1280px-Luxembourg_City_Night_Wikimedia_Commons.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1920px-Luxembourg_City_Night_Wikimedia_Commons.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
-        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1280px-Luxembourg_City_Night_Wikimedia_Commons.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/960px-Luxembourg_City_Night_Wikimedia_Commons.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1280px-Luxembourg_City_Night_Wikimedia_Commons.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1920px-Luxembourg_City_Night_Wikimedia_Commons.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div>
+        <img crossorigin="anonymous" fetchpriority="low" alt="Luxembourg City at night, the old town of the Grund lit along the river" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1280px-Luxembourg_City_Night_Wikimedia_Commons.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/960px-Luxembourg_City_Night_Wikimedia_Commons.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1280px-Luxembourg_City_Night_Wikimedia_Commons.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1920px-Luxembourg_City_Night_Wikimedia_Commons.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
+        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" fetchpriority="low" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1280px-Luxembourg_City_Night_Wikimedia_Commons.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/960px-Luxembourg_City_Night_Wikimedia_Commons.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1280px-Luxembourg_City_Night_Wikimedia_Commons.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Luxembourg_City_Night_Wikimedia_Commons.jpg/1920px-Luxembourg_City_Night_Wikimedia_Commons.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div>
         <div class="sketch" aria-hidden="true"><svg viewBox="0 0 360 290"><path class="plate" d="M62 68h235v145H62z"/><path class="fine" d="M62 94h235M75 82h4m7 0h4m7 0h4"/><rect class="shade" x="88" y="118" width="80" height="70" rx="7"/><rect class="plate" x="199" y="118" width="71" height="70" rx="7"/><path class="heavy" d="M113 148v-10a15 15 0 0 1 30 0v10m-34 0h38v23h-38zM128 157v7"/><path class="accent anim" d="M168 153h31m-8-6 8 6-8 6"/><path class="fine" d="M212 135h44m-44 12h35m-35 12h44m-44 12h25"/><circle class="accentfill" cx="184" cy="153" r="4"/><text x="62" y="52">ENCRYPTION</text><text x="62" y="240">PUBLIC KEY / PRIVATE KEY</text></svg></div>
         <figcaption class="credit">Photo <a href="https://commons.wikimedia.org/wiki/File:Luxembourg_City_Night_Wikimedia_Commons.jpg" target="_blank" rel="noopener noreferrer">Benh Lieu Song</a>, CC BY-SA 3.0</figcaption>
       </figure>
@@ -761,8 +766,8 @@ html.loading .intro-ui{opacity:0}
 
     <article class="scene stop flip has-toy" id="stop2" aria-labelledby="t2">
       <figure class="photo">
-        <img crossorigin="anonymous" alt="The Tour aux Puces, a medieval tower in the centre of Thionville" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1280px-Thionville_-_Tour_aux_Puces_%285%29.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/960px-Thionville_-_Tour_aux_Puces_%285%29.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1280px-Thionville_-_Tour_aux_Puces_%285%29.JPG 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1920px-Thionville_-_Tour_aux_Puces_%285%29.JPG 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
-        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1280px-Thionville_-_Tour_aux_Puces_%285%29.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/960px-Thionville_-_Tour_aux_Puces_%285%29.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1280px-Thionville_-_Tour_aux_Puces_%285%29.JPG 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1920px-Thionville_-_Tour_aux_Puces_%285%29.JPG 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div>
+        <img crossorigin="anonymous" fetchpriority="low" alt="The Tour aux Puces, a medieval tower in the centre of Thionville" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1280px-Thionville_-_Tour_aux_Puces_%285%29.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/960px-Thionville_-_Tour_aux_Puces_%285%29.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1280px-Thionville_-_Tour_aux_Puces_%285%29.JPG 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1920px-Thionville_-_Tour_aux_Puces_%285%29.JPG 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
+        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" fetchpriority="low" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1280px-Thionville_-_Tour_aux_Puces_%285%29.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/960px-Thionville_-_Tour_aux_Puces_%285%29.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1280px-Thionville_-_Tour_aux_Puces_%285%29.JPG 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Thionville_-_Tour_aux_Puces_%285%29.JPG/1920px-Thionville_-_Tour_aux_Puces_%285%29.JPG 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div>
         <div class="dip-zone" id="dipZone">
           <p class="dip-hint" id="dipHint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 7 4 11l4 4M16 7l4 4-4 4M4 11h16"/></svg>Drag to flip</p>
           <div class="diploma" id="diploma" tabindex="0" role="button" aria-label="Flip the card: the French Baccalauréat on the front, the U.S. High School Diploma with Honor Roll on the back">
@@ -816,8 +821,8 @@ html.loading .intro-ui{opacity:0}
 
     <article class="scene stop has-toy" id="stop3" aria-labelledby="t3">
       <figure class="photo">
-        <img crossorigin="anonymous" alt="Polytechnique Montréal on the slope of Mount Royal, surrounded by trees" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/1280px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/960px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/1280px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 1280w, https://upload.wikimedia.org/wikipedia/commons/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 1893w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
-        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/1280px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/960px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/1280px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 1280w, https://upload.wikimedia.org/wikipedia/commons/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 1893w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div>
+        <img crossorigin="anonymous" fetchpriority="low" alt="Polytechnique Montréal on the slope of Mount Royal, surrounded by trees" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/1280px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/960px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/1280px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 1280w, https://upload.wikimedia.org/wikipedia/commons/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 1893w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
+        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" fetchpriority="low" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/1280px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/960px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG/1280px-%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 1280w, https://upload.wikimedia.org/wikipedia/commons/6/6c/%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG 1893w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div>
         <div class="sketch" aria-hidden="true"><svg viewBox="0 0 360 290"><circle class="plate" cx="180" cy="141" r="112"/><ellipse class="fine" cx="180" cy="141" rx="63" ry="112"/><ellipse class="fine" cx="180" cy="141" rx="112" ry="48"/><path class="fine" d="M68 141h224M180 29v224M94 76q86 40 172 0M94 206q86-40 172 0"/><path class="shade" d="m92 87 20-20 30 4 14 17-18 15-9 20-20-6-14-18zM232 67l20 14 14 20-9 20-20-4-6-17-23-4 8-21z"/><path class="accent anim" d="M239 101Q180 19 117 107"/><circle class="accentfill" cx="239" cy="101" r="4"/><circle class="accentfill" cx="117" cy="107" r="5"/><text x="48" y="124">YUL</text><text x="250" y="94">EUROPE</text><text x="180" y="276" text-anchor="middle">A NEW CONTINENT</text></svg></div>
         <figcaption class="credit">Photo <a href="https://commons.wikimedia.org/wiki/File:%C3%89cole_polytechnique_de_Montr%C3%A9al.JPG" target="_blank" rel="noopener noreferrer">Laurent Bélanger</a>, CC BY-SA 4.0</figcaption>
       </figure>
@@ -842,8 +847,8 @@ html.loading .intro-ui{opacity:0}
 
     <article class="scene stop flip has-toy" id="stop4" aria-labelledby="t4">
       <figure class="photo">
-        <img crossorigin="anonymous" alt="The blast furnaces of Belval in Esch-sur-Alzette, lit in blue at night" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1280px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/960px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1280px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1920px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
-        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1280px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/960px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1280px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1920px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div>
+        <img crossorigin="anonymous" fetchpriority="low" alt="The blast furnaces of Belval in Esch-sur-Alzette, lit in blue at night" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1280px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/960px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1280px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1920px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
+        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" fetchpriority="low" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1280px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/960px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1280px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG/1920px-Belval_illuminated_blast_furnaces_2014-07-04_--2.JPG 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div>
         <div class="sketch" aria-hidden="true"><svg viewBox="0 0 360 290"><path class="plate" d="M180 32 300 95 180 158 60 95z"/><path class="shade" d="m60 95 120 63v31L60 126z"/><path class="plate" d="m300 95-120 63v31l120-63z"/><path class="fine" d="m80 105 100 52 100-52M180 189v26M80 137v30l100 53 100-53v-30"/><path class="accent anim" d="m100 94 80-42 80 42-80 42z"/><g class="rise"><path class="shade" d="M180 74 207 85v24q-3 22-27 32-24-10-27-32V85z"/><path class="heavy" d="m168 106 9 9 16-19"/></g><text x="180" y="270" text-anchor="middle">CLOUD / SECURITY / AI</text></svg></div>
         <canvas class="scan-lens" id="scanLens" aria-hidden="true"></canvas>
         <div class="scan-chips" id="scanChips" aria-hidden="true"></div>
@@ -870,10 +875,10 @@ html.loading .intro-ui{opacity:0}
 
     <article class="scene stop" id="stop5" aria-labelledby="t5">
       <figure class="photo split">
-        <div class="half l"><img crossorigin="anonymous" alt="The glass Tour Deloitte in downtown Montréal against a blue sky" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/960px-Tour_Deloitte_22.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1920px-Tour_Deloitte_22.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
-        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/960px-Tour_Deloitte_22.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1920px-Tour_Deloitte_22.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div></div>
-        <div class="half r" aria-hidden="true"><img crossorigin="anonymous" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/960px-Tour_Deloitte_22.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1920px-Tour_Deloitte_22.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
-        <div class="ph-cyano"><img crossorigin="anonymous" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/960px-Tour_Deloitte_22.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1920px-Tour_Deloitte_22.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div></div>
+        <div class="half l"><img crossorigin="anonymous" fetchpriority="low" alt="The glass Tour Deloitte in downtown Montréal against a blue sky" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/960px-Tour_Deloitte_22.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1920px-Tour_Deloitte_22.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
+        <div class="ph-cyano" aria-hidden="true"><img crossorigin="anonymous" fetchpriority="low" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/960px-Tour_Deloitte_22.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1920px-Tour_Deloitte_22.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div></div>
+        <div class="half r" aria-hidden="true"><img crossorigin="anonymous" fetchpriority="low" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/960px-Tour_Deloitte_22.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1920px-Tour_Deloitte_22.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer">
+        <div class="ph-cyano"><img crossorigin="anonymous" fetchpriority="low" alt="" src="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg" srcset="https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/960px-Tour_Deloitte_22.jpg 960w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1280px-Tour_Deloitte_22.jpg 1280w, https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Tour_Deloitte_22.jpg/1920px-Tour_Deloitte_22.jpg 1920w" sizes="(max-width:760px) 92vw, 56vw" decoding="async" referrerpolicy="no-referrer"></div></div>
         <i class="seam" aria-hidden="true"></i>
         <p class="pull-hint" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 7 4 11l4 4M16 7l4 4-4 4M4 11h16"/></svg>Pull the deal apart</p>
         <div class="sketch" aria-hidden="true"><svg viewBox="0 0 360 290"><rect class="plate" x="58" y="47" width="244" height="175" rx="8"/><path class="fine" d="M80 75h200M80 195h200M92 90v105M92 165h176M92 135h176M92 105h176" stroke-dasharray="3 5"/><g class="rise"><rect class="shade" x="110" y="157" width="29" height="38"/><rect class="shade" x="151" y="137" width="29" height="58"/><rect class="shade" x="192" y="115" width="29" height="80"/><rect class="shade" x="233" y="89" width="29" height="106"/></g><path class="accent anim" d="m110 143 53-21 46-18 48-36m-13 1 13-1-2 13"/><text x="74" y="66">CASE STUDY / M&amp;A</text><text x="180" y="262" text-anchor="middle">STRUCTURE / HYPOTHESIS / STRATEGY</text></svg></div>
@@ -987,7 +992,7 @@ html.loading .intro-ui{opacity:0}
 <div class="bubble" id="bubble" aria-hidden="true"><p id="bubbleText"></p><div class="btns" id="bubbleBtns"></div></div>
 <p class="sr" id="robotSays" aria-live="polite"></p>
 
-<p class="opening" id="opening" aria-hidden="true"><i></i>Opening the museum</p>
+<p class="opening" id="opening" aria-hidden="true"><i></i><span id="openingText">Opening the museum</span></p>
 <div class="intro-ui" id="introUI">
   <button class="ghost" id="skipIntro" type="button">Skip intro</button>
   <button class="ghost sound" id="sound" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="is-on" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="is-off" d="m16 9.5 5 5m0-5-5 5"/></svg><span class="is-on">Sound on</span><span class="is-off">Sound off</span></button>
@@ -3237,6 +3242,14 @@ const Guide = (() => {
 /* ==========================================================================
    For the people hiring: the contact card, the numbers, the toolbox
    ========================================================================== */
+/* a click on the dimmed backdrop closes a dialog. The dialog's own padding is the dialog element too, so a click there, or a
+   drag that starts inside (selecting the address) and ends outside, must not: the press and the release both have to be outside its box. */
+function backdropClose(dlg, close) {
+  const out = e => { const r = dlg.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  let down = false;
+  dlg.addEventListener('pointerdown', e => { down = e.target === dlg && out(e); });
+  dlg.addEventListener('click', e => { if (down && e.target === dlg && out(e)) close(); down = false; });
+}
 const Contact = (() => {
   const dlg = $('contactDialog'), copy = $('copyMail'), label = copy.querySelector('span'), addr = dlg.querySelector('.mail-addr');
   const MAIL = 'noe.palego@etud.polymtl.ca';
@@ -3249,7 +3262,7 @@ const Contact = (() => {
   function close() { if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open'); }
   document.querySelectorAll('[data-open-contact]').forEach(b => b.addEventListener('click', open));
   dlg.querySelector('[data-close]').addEventListener('click', close);
-  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+  backdropClose(dlg, close);
   copy.addEventListener('click', async () => {
     let ok = false;
     try { await navigator.clipboard.writeText(MAIL); ok = true; }
@@ -3275,7 +3288,7 @@ const Viewer = (() => {
   }
   const close = () => { if (typeof dlg.close === 'function') dlg.close(); else dlg.removeAttribute('open'); };
   dlg.querySelector('[data-close]').addEventListener('click', close);
-  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+  backdropClose(dlg, close);
   return { open };
 })();
 function openApp() {
@@ -3523,23 +3536,23 @@ const Museum = (() => {
       else { AOU.A.value[i].set(1, -1, 1, -1); AOU.B.value[i].set(0, 0, 0, 1); }
     }
   }
+  /* (the loop only finds the room; the shading is worked out once after it: the same result, a much shorter shader to compile) */
   const GL_AO = [
     'uniform vec4 uRoomA[8], uRoomB[8];',
     'varying vec3 vWp, vWn;',
     'float aoE(float d, float r) { float t = clamp(d / r, 0.0, 1.0); return t * (2.0 - t); }',
     'float roomAO(vec3 p, vec3 n) {',
-    '  vec3 q = p + n * .02;',
+    '  vec3 q = p + n * .02; vec4 a = vec4(0.0), b = vec4(0.0); float hit = 0.0;',
     '  for (int i = 0; i < 8; i++) {',
-    '    vec4 a = uRoomA[i], b = uRoomB[i];',
-    '    if (q.x > a.x && q.x < a.y && q.z > a.z && q.z < a.w && q.y > -.05 && q.y < b.y + .05) {',
-    '      vec3 w = 1.0 - abs(n); float r = b.w;',
-    '      float e = mix(1.0, aoE(q.x - a.x, r) * aoE(a.y - q.x, r), w.x)',
-    '              * mix(1.0, aoE(q.y, r * .8) * aoE(b.y - q.y, r * 1.6), w.y)',
-    '              * mix(1.0, aoE(q.z - a.z, r) * aoE(a.w - q.z, r), w.z);',
-    '      return mix(1.0 - b.z, 1.0, e);',
-    '    }',
+    '    vec4 ai = uRoomA[i], bi = uRoomB[i];',
+    '    if (hit < .5 && q.x > ai.x && q.x < ai.y && q.z > ai.z && q.z < ai.w && q.y > -.05 && q.y < bi.y + .05) { a = ai; b = bi; hit = 1.0; }',
     '  }',
-    '  return 1.0;',
+    '  if (hit < .5) return 1.0;',
+    '  vec3 w = 1.0 - abs(n); float r = b.w;',
+    '  float e = mix(1.0, aoE(q.x - a.x, r) * aoE(a.y - q.x, r), w.x)',
+    '          * mix(1.0, aoE(q.y, r * .8) * aoE(b.y - q.y, r * 1.6), w.y)',
+    '          * mix(1.0, aoE(q.z - a.z, r) * aoE(a.w - q.z, r), w.z);',
+    '  return mix(1.0 - b.z, 1.0, e);',
     '}',
     'float aoSpec(float nv, float ao, float rg) { return clamp(pow(nv + ao, exp2(-16.0 * rg - 1.0)) - 1.0 + ao, 0.0, 1.0); }'
   ].join('\n');
@@ -3564,25 +3577,40 @@ const Museum = (() => {
     '  float fr = .07 + .93 * pow(1.0 - saturate(dot(geometryNormal, geometryViewDir)), 4.0);',
     '  outgoingLight += rc * uMir * fr * (1.0 - .8 * rg) * mix(1.0, ambientOcclusion, .5); }'
   ].join('\n');
-  /* the textures made on the GPU carry the roughness in the alpha of their color */
+  /* the textures made on the GPU carry the roughness in the alpha of their color (every other map is opaque: alpha 1) */
   const GL_RA = 'float roughnessFactor = roughness;\n#ifdef USE_MAP\n  roughnessFactor *= texture2D( map, vMapUv ).a;\n#endif';
-  /* a lit material that takes the soft corners (with o.mirror, the floor's reflection; with o.ra, its roughness from the map) */
+  /* light of its own, taken from the color (the paintings), and fog that a material can turn off (inside the cabin) */
+  const GL_SELF = '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uSelf;';
+  const GL_FOG = '#ifdef USE_FOG\n#ifdef FOG_EXP2\n  float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );\n#else\n  float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );\n#endif\n  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor * uFogK );\n#endif';
+  /* Every lit material is one and the same shader: the soft corners, the roughness in the map's alpha, a light of its own
+     (o.self) and fog it can turn off (o.fog: 0). A material with no map or no relief gets blank ones, which change
+     nothing. On Windows a shader takes a second or more to compile on a first visit: one shader for all instead of one
+     per combination (there were 48) is most of the wait gone. The floors that reflect (o.mirror) keep a shader of their
+     own: in every material, the reflection's texture reads would run for every pixel (Direct3D flattens that branch)
+     and the frames took twice as long to draw. */
+  let FLATN = null;
   function look(m, o = {}) {
-    const mir = LOW ? 0 : o.mirror || 0, ra = !!o.ra;
-    if (mir) { m.userData.mir = { value: mir }; m.userData.mir0 = mir; MIR.mats.push(m); }
+    const mir = LOW ? 0 : o.mirror || 0;
+    if (!m.map) m.map = BLANK;
+    if (!m.normalMap) m.normalMap = FLATN;
+    m.fog = true;
+    m.userData.mir = { value: mir }; m.userData.mir0 = mir; if (mir) MIR.mats.push(m);
+    const U = { uSelf: { value: o.self || 0 }, uFogK: { value: o.fog == null ? 1 : o.fog } };
+    if (mir) Object.assign(U, { uMir: m.userData.mir, uMirB: { value: o.blur == null ? 1.5 : o.blur }, tMir: MIR.tex, uMirM: MIR.m });
     m.onBeforeCompile = sh => {
-      sh.uniforms.uRoomA = AOU.A; sh.uniforms.uRoomB = AOU.B;
-      if (mir) { sh.uniforms.tMir = MIR.tex; sh.uniforms.uMirM = MIR.m; sh.uniforms.uMir = m.userData.mir; sh.uniforms.uMirB = { value: o.blur == null ? 1.5 : o.blur }; }
+      Object.assign(sh.uniforms, U, { uRoomA: AOU.A, uRoomB: AOU.B });
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn;' + (mir ? '\nuniform mat4 uMirM; varying vec4 vMir;' : ''))
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + GL_AO_V + (mir ? '\nvMir = uMirM * vec4(vWp, 1.0);' : ''));
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + GL_AO + (mir ? '\nuniform sampler2D tMir; uniform float uMir, uMirB; varying vec4 vMir;' : ''))
+        .replace('#include <common>', '#include <common>\n' + GL_AO + '\nuniform float uSelf, uFogK;' + (mir ? '\nuniform sampler2D tMir; uniform float uMir, uMirB; varying vec4 vMir;' : ''))
         .replace('#include <aomap_fragment>', GL_AO_F)
-        .replace('#include <opaque_fragment>', (mir ? GL_MIR_F : '') + '\n#include <opaque_fragment>');
-      if (ra) sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', GL_RA);
+        .replace('#include <roughnessmap_fragment>', GL_RA)
+        .replace('#include <emissivemap_fragment>', GL_SELF)
+        .replace('#include <opaque_fragment>', (mir ? GL_MIR_F : '') + '\n#include <opaque_fragment>')
+        .replace('#include <fog_fragment>', GL_FOG);
     };
-    m.customProgramCacheKey = () => (mir ? 'np-ao-mir' : 'np-ao') + (ra ? '-ra' : '');
+    m.customProgramCacheKey = () => mir ? 'np-look-mir' : 'np-look';
     return m;
   }
   /* the mirrored view: a camera under the floor, with its near plane on the floor (oblique clipping) */
@@ -3607,7 +3635,9 @@ const Museum = (() => {
     const swapped = [];
     for (const f of MIR.floors) f.visible = false;
     for (const a of ARTS) if (a.place === placeNow && a.quad.material === PUNCH) { a.quad.material = a.proxy; swapped.push(a); }
+    const tex = MIR.tex.value; MIR.tex.value = null;   // (nothing may read the texture being drawn: the floors that do are hidden, and the sampler is let go too)
     R.setRenderTarget(MIR.rt); R.clear(); R.render(S, mc); R.setRenderTarget(null);
+    MIR.tex.value = tex;
     for (const f of MIR.floors) f.visible = true;
     for (const a of swapped) a.quad.material = PUNCH;
   }
@@ -3697,7 +3727,7 @@ const Museum = (() => {
   /* the frame, the mat, and the hole the photo shows through */
   function hang(a) {
     const g = a.group, mat = .055, fw = a.look.frameW || .045, fd = .045, W = a.ww, H = a.hw;
-    for (let i = g.children.length - 1; i >= 0; i--) if (g.children[i] !== a.quad) { const c = g.children[i]; g.remove(c); c.traverse(q => { if (q.geometry) q.geometry.dispose(); }); }
+    for (let i = g.children.length - 1; i >= 0; i--) if (g.children[i] !== a.quad) { const c = g.children[i]; g.remove(c); c.traverse(q => { if (q.isSprite) q.material.dispose(); else if (q.geometry) q.geometry.dispose(); }); }   // (a sprite's geometry is shared by all of them; its material is its own)
     const o = g.parent ? g.parent.position : { x: 0, y: 0, z: 0 };
     g.position.set(a.A.x - o.x, a.A.y - o.y, a.A.z - o.z); g.rotation.set(0, Math.atan2(a.n.x, a.n.z), 0);
     const mFrame = a.look.frame || FRAME_BLACK, mMat = MAT_WHITE;
@@ -3871,34 +3901,67 @@ const Museum = (() => {
      graphics card the first time it shows: boarding the plane used to freeze for 180 ms, the flight for 100.
      So every material is compiled up front, for the screen and for the floor's reflection, in parallel where the
      browser can; then each place is drawn once with everything in it shown. */
+  /* The shaders start compiling as early as they can, and nothing waits for them until the build is done: three.js only
+     hands the shaders to the browser (compile), and asking whether one is ready would stall the page until the graphics
+     side is free. The seven kinds of the shared lit shader (plain, reflecting floors, vertex-colored, skinned visitors,
+     instanced seats, glass, leaves) go through stand-ins, a few at a time between the steps of the build, and each place's
+     own small shaders as soon as it is built: handed over all at once, their sources fill the browser's transfer buffer
+     and the page waits for the graphics side anyway. The processor builds the rooms while the graphics side compiles. */
+  function precompile(kinds, refl) {
+    if (refl && !MIR.rt) return;   // (the reflections and the light bakes: not on phones)
+    const sc = new T.Scene(), box = new T.BoxGeometry(.1, .1, .1), n = box.attributes.position.count;
+    const vc = () => { const g = box.clone(); g.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); return g; };
+    for (const k of kinds) {
+      if (k === 'plain') sc.add(new T.Mesh(box, look(std({}))));
+      else if (k === 'mirror') sc.add(new T.Mesh(box, look(std({}), { mirror: 1 })));
+      else if (k === 'vc') sc.add(new T.Mesh(vc(), look(std({ vertexColors: true }))));
+      else if (k === 'glass') sc.add(new T.Mesh(box, look(std({ transparent: true, opacity: .5, depthWrite: false }))));
+      else if (k === 'leaf') sc.add(new T.Mesh(box, look(std({ alphaTest: .5, side: T.DoubleSide }))));
+      else if (k === 'inst') { const m = new T.InstancedMesh(box, look(std({})), 1); m.setMatrixAt(0, new T.Matrix4()); sc.add(m); }
+      else if (k === 'skin') {
+        const g = vc(); g.setAttribute('skinIndex', new T.Uint16BufferAttribute(new Uint16Array(n * 4), 4)); g.setAttribute('skinWeight', new T.Float32BufferAttribute(new Float32Array(n * 4).fill(.25), 4));
+        const b = new T.Bone(), m = new T.SkinnedMesh(g, look(std({ vertexColors: true }))); m.add(b); m.bind(new T.Skeleton([b])); sc.add(m);
+      }
+    }
+    if (refl) { R.setRenderTarget(MIR.rt); R.compile(sc, MIR.cam, S); R.setRenderTarget(null); } else R.compile(sc, CAM, S);
+  }
+  function precompilePlace(g, refl) {
+    R.compile(g, CAM, S);
+    if (refl && MIR.rt) { R.setRenderTarget(MIR.rt); R.compile(g, MIR.cam, S); R.setRenderTarget(null); }
+  }
   async function warm() {
     const extra = new T.Group(); S.add(extra);
     for (const a of ARTS) { const m = new T.Mesh(a.quad.geometry, a.proxy); extra.add(m); }   /* the photos' stand-ins, not in the scene yet */
-    try { await R.compileAsync(S, CAM); } catch (e) {}
-    if (MIR.rt) { R.setRenderTarget(MIR.rt); try { await R.compileAsync(S, MIR.cam); } catch (e) {} R.setRenderTarget(null); }
+    const screen = R.compileAsync(S, CAM);
+    let refl = null;
+    if (MIR.rt) { S.remove(G.cabin, CAB.out); R.setRenderTarget(MIR.rt); refl = R.compileAsync(S, MIR.cam); R.setRenderTarget(null); S.add(G.cabin, CAB.out); }   // (nothing in the plane is reflected or baked)
+    try { await Promise.all([screen, refl]); } catch (e) {}
     S.remove(extra);
   }
+  /* each place drawn once, everything in it shown, so every texture and buffer is on the graphics card before the visit */
   function warmDraw() {
-    const keepP = P, shown = [], culled = [];
-    S.traverse(o => { if (!o.visible) { o.visible = true; shown.push(o); } if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+    const keepP = P;
     for (const place of ['lux', 'cabin', 'mtl']) {
       const k = KEYS.find(q => q.place === place && q.rest) || KEYS.find(q => q.place === place);
       P = k.P; const o = pose(P); placeNow = ''; setPlace(place); applyPose(o); light(o);
+      const shown = [], culled = [];   // (only this place: the others stay out of its reflection)
+      for (const key in G) if (G[key].visible) G[key].traverse(c => { if (!c.visible) { c.visible = true; shown.push(c); } if (c.frustumCulled) { c.frustumCulled = false; culled.push(c); } });
       for (const proxy of [false, true]) {
         for (const a of ARTS) a.quad.material = proxy ? a.proxy : PUNCH;
         if (MIR.on && place !== 'cabin') mirrorPass();
         R.render(S, CAM);
       }
+      for (const c of shown) c.visible = false;
+      for (const c of culled) c.frustumCulled = true;
     }
     for (const a of ARTS) { a.quad.material = a.proxy; a.shown = null; }
-    for (const o of shown) o.visible = false;
-    for (const o of culled) o.frustumCulled = true;
     P = keepP; placeNow = '';
   }
 
   /* ---------- textures, painted on canvases (nothing to download) ---------- */
   const TX = {};
-  function cnv(w, h = w) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  /* (painted on the processor: a canvas drawn by the graphics side would wait for it while it compiles the shaders) */
+  function cnv(w, h = w) { const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d', { willReadFrequently: true }); return c; }
   function toTex(c, srgb = true, rx = 1, ry = rx) {
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry);
     t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.anisotropy = LOW ? 2 : 8; return t;
@@ -3906,7 +3969,12 @@ const Museum = (() => {
   const fbm = (n, x, y, o) => { let a = .5, f = 1, s = 0; for (let i = 0; i < o; i++) { s += a * n(x * f, y * f); a *= .5; f *= 2.03; } return s; };
   /* periodic noise on the unit square, so textures tile without seams */
   function tfbm(n, u, v, sc, o) { const x = u * sc, y = v * sc; return fbm(n, x, y, o) * (1 - u) * (1 - v) + fbm(n, x - sc, y, o) * u * (1 - v) + fbm(n, x, y - sc, o) * (1 - u) * v + fbm(n, x - sc, y - sc, o) * u * v; }
-  function field(s, n, sc, o) { const f = new Float32Array(s * s); for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) f[j * s + i] = tfbm(n, i / s, j / s, sc, o); return f; }
+  const FIELDS = new Map(); let FID = 0;   // (the same field is asked for more than once: worked out once)
+  function field(s, n, sc, o) {
+    const key = s + '|' + (n.fid || (n.fid = ++FID)) + '|' + sc + '|' + o; let f = FIELDS.get(key); if (f) return f;
+    f = new Float32Array(s * s); for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) f[j * s + i] = tfbm(n, i / s, j / s, sc, o);
+    FIELDS.set(key, f); return f;
+  }
   function samp(f, s, x, y) {
     x = ((x % s) + s) % s; y = ((y % s) + s) % s;
     const x0 = x | 0, y0 = y | 0, x1 = (x0 + 1) % s, y1 = (y0 + 1) % s, fx = x - x0, fy = y - y0, a = f[y0 * s + x0], b = f[y0 * s + x1], c = f[y1 * s + x0], d = f[y1 * s + x1];
@@ -3926,6 +3994,17 @@ const Museum = (() => {
     return second ? [c, c2] : c;
   }
   const hash = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  /* the same, straight into the bytes of a texture, out[3] in the alpha (a canvas would spoil the color where the alpha is low) */
+  function paintData(W, H, fn) {
+    const d = new Uint8ClampedArray(W * H * 4), o = [0, 0, 0, 255];
+    for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k += 4) { fn(x, y, o); d[k] = o[0]; d[k + 1] = o[1]; d[k + 2] = o[2]; d[k + 3] = o[3]; }
+    return new Uint8Array(d.buffer);
+  }
+  function dataTex(d, W, H, srgb = true, rx = 1, ry = rx) {
+    const t = new T.DataTexture(d, W, H); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry);
+    t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true;
+    t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.anisotropy = LOW ? 2 : 8; t.needsUpdate = true; return t;
+  }
 
   /* painted plaster: color with a slow mottle */
   function texPaint(rgb, tileM, size) {
@@ -4244,18 +4323,19 @@ const Museum = (() => {
     put('rug', genTex('rug', mid, Math.round(mid * 2 / 3), { S: [5.4, 3.6] }));
     put('canvas', genTex('canvas', LOW ? 256 : 512, LOW ? 256 : 512, { map: false })); put('leather', genTex('leather', LOW ? 256 : 512, LOW ? 256 : 512, { map: false }));
     for (const k in GX.mats) GX.mats[k].dispose(); GX.norm.dispose(); for (const k in GX.nt) GX.nt[k].dispose(); GX.quad.geometry.dispose();
+    precompile(['plain', 'mirror', 'vc']);   // (after the last draw into a texture: from here on nothing waits on the graphics side until the build is done)
     mark('textures');
   }
   /* a wet stone pavement for the square in front */
   function texPave() {
     const S = LOW ? 512 : 1024, tileM = 3, n = 4, cell = S / n, s = 128, f = field(s, NZ3, 4, 4), wet = field(s, NZ4, 2, 3);
-    const [col, rough] = paint(S, S, (x, y, o) => {
+    const d = paintData(S, S, (x, y, o) => {   // the roughness in the alpha
       const cx = (x / cell) | 0, cy = (y / cell) | 0, ex = x - cx * cell, ey = y - cy * cell, edge = Math.min(ex, ey, cell - ex, cell - ey);
       const tone = .8 + hash(cx, cy) * .35, n1 = samp(f, s, x / S * s, y / S * s), w = samp(wet, s, x / S * s, y / S * s);
       let k = tone * (1 + n1 * .2); if (edge < 3) k *= .45;
       o[0] = 64 * k; o[1] = 70 * k; o[2] = 80 * k; o[3] = edge < 3 ? 230 : clamp(150 - (w > .08 ? 120 : 0) + n1 * 40, 25, 255);
-    }, true);
-    TX.pave = toTex(col, true, 1 / tileM); TX.paveR = toTex(rough, false, 1 / tileM);
+    });
+    TX.pave = dataTex(d, S, S, true, 1 / tileM);
   }
   /* one door leaf (1.75 x 4.3 m): walnut, raised panels, brass studs. Not tiled. */
   function texDoor() {
@@ -4281,8 +4361,16 @@ const Museum = (() => {
       const gr = g.createRadialGradient(x - 2, y - 2, 1, x, y, W * .018); gr.addColorStop(0, '#fff2c4'); gr.addColorStop(.5, '#c79a4a'); gr.addColorStop(1, '#5a3c18');
       g.fillStyle = gr; g.beginPath(); g.arc(x, y, W * .016, 0, TAU); g.fill();
     }
-    TX.door = toTex(col, true); TX.doorB = toTex(hgt, false);
-    TX.door.wrapS = TX.door.wrapT = TX.doorB.wrapS = TX.doorB.wrapT = T.ClampToEdgeWrapping;
+    /* the relief as a normal map, from the slope of the height: about as deep as the old bump map looked from the square */
+    const hd = hgt.getContext('2d').getImageData(0, 0, W, H).data, nm = cnv(W, H), nc = nm.getContext('2d'), ni = nc.createImageData(W, H), nd = ni.data, K = 1 / 255;
+    const at = (x, y) => hd[(Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4];
+    for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k += 4) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * K, dy = (at(x, y - 1) - at(x, y + 1)) * K, l = 1 / Math.hypot(dx, dy, 1);   // (v runs up: rows run down)
+      nd[k] = (.5 - dx * l * .5) * 255; nd[k + 1] = (.5 - dy * l * .5) * 255; nd[k + 2] = (.5 + l * .5) * 255; nd[k + 3] = 255;
+    }
+    nc.putImageData(ni, 0, 0);
+    TX.door = toTex(col, true); TX.doorN = toTex(nm, false);
+    TX.door.wrapS = TX.door.wrapT = TX.doorN.wrapS = TX.doorN.wrapT = T.ClampToEdgeWrapping;
   }
   /* the glass of a laylight: frosted, lit from above, a touch brighter in the middle */
   function texLay() {
@@ -4470,8 +4558,8 @@ const Museum = (() => {
   const centroid = p => p.reduce((c, q) => [c[0] + q[0] / p.length, c[1] + q[1] / p.length], [0, 0]);
   function buildDoors(g) {
     const { w, h, t } = DOOR, rand = mulberry32(9);
-    const mat = std({ map: TX.door, bumpMap: TX.doorB, bumpScale: 2.5, roughness: .56, metalness: 0, color: 0xd9cbc0 });
-    const brass = std({ color: 0xc8994e, metalness: 1, roughness: .32 });
+    const mat = look(std({ map: TX.door, normalMap: TX.doorN, roughness: .56, metalness: 0, color: 0xd9cbc0 }));
+    const brass = look(std({ color: 0xc8994e, metalness: 1, roughness: .32 }));
     for (const sideX of [-1, 1]) {
       const hinge = new T.Group(); hinge.position.set(sideX * w, 0, DOOR.z); g.add(hinge);
       let polys = [[[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]]];
@@ -4584,10 +4672,10 @@ const Museum = (() => {
 
   function buildLux() {
     const g = G.lux = new T.Group(); S.add(g);
-    const mPave = look(std({ map: TX.pave, roughnessMap: TX.paveR, roughness: 1, color: 0xffffff, envMapIntensity: .35 }), { mirror: 1.2, blur: .5 });
-    const mStone = look(std({ map: TX.stone, normalMap: TX.stoneN, normalScale: new T.Vector2(1.4, 1.4), roughness: 1 }), { ra: true });
-    const mStone2 = look(std({ map: TX.stone, normalMap: TX.stoneN, roughness: .95, color: 0xe6dccb }), { ra: true });
-    const mWall = look(std({ map: TX.silk, normalMap: TX.silkN, roughness: 1, envMapIntensity: .8 }), { ra: true });
+    const mPave = look(std({ map: TX.pave, roughness: 1, color: 0xffffff, envMapIntensity: .35 }), { mirror: 1.2, blur: .5 });
+    const mStone = look(std({ map: TX.stone, normalMap: TX.stoneN, normalScale: new T.Vector2(1.4, 1.4), roughness: 1 }));
+    const mStone2 = look(std({ map: TX.stone, normalMap: TX.stoneN, roughness: .95, color: 0xe6dccb }));
+    const mWall = look(std({ map: TX.silk, normalMap: TX.silkN, roughness: 1, envMapIntensity: .8 }));
     const mDado = look(std({ color: 0x14223a, roughness: .45, envMapIntensity: .7 }));
     const mTrim = look(std({ color: 0xd2c6ae, roughness: .46, envMapIntensity: .8 }));
     const mFloor = look(std({ map: TX.herr, normalMap: TX.herrN, roughness: 1, envMapIntensity: .38 }), { mirror: .85, blur: 1, ra: true });
@@ -4769,7 +4857,7 @@ const Museum = (() => {
     if (!POOL) POOL = basic(Object.assign({ map: TX.glow, color: 0xffd6a0, transparent: true, opacity: .14, depthWrite: false, fog: false }, ADD));
     const M4 = new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ry), new T.Vector3(1, 1, 1));
     const put = (mat, geo) => addB(mat, geo.applyMatrix4(M4), g);
-    put(look(std({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: .26, roughness: .85, normalMap: TX.canvasN, normalScale: new T.Vector2(.8, .8) })), new T.PlaneGeometry(w, h).translate(0, 0, .02));   // (the weave and the brushwork catch the spot)
+    put(look(std({ map, roughness: .85, normalMap: TX.canvasN, normalScale: new T.Vector2(.8, .8) }), { self: .26 }), new T.PlaneGeometry(w, h).translate(0, 0, .02));   // (the weave and the brushwork catch the spot)
     put(frame, frameGeo(w, h, fw, fd, frame.userData.profile));
     put(SHADOW, new T.PlaneGeometry((w + 2 * fw) * 1.16, (h + 2 * fw) * 1.2).translate(.02, -.05, .002));
     put(POOL, new T.PlaneGeometry(w * 2.1, h * 2.3).translate(0, h * .14, .003));
@@ -4877,7 +4965,10 @@ const Museum = (() => {
     g.fillStyle = '#8d939c'; rr(g, cx - ww * .58, cy - wh * .64, ww * 1.16, wh * 1.28, W * .16); g.fill();
     h.fillStyle = '#000'; rr(h, cx - ww / 2, cy - wh / 2, ww, wh, W * .13); h.fill();
     g.fillStyle = 'rgba(60,66,76,.35)'; g.fillRect(0, 0, 1.5, H);
-    TX.hull = toTex(c); TX.hullA = toTex(a, false);
+    /* one texture: the panel, the window holes in its alpha (rows flipped: a texture made of bytes starts at the bottom) */
+    const cd = g.getImageData(0, 0, W, H).data, ad = h.getImageData(0, 0, W, H).data, d = new Uint8Array(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const s = (y * W + x) * 4, t = ((H - 1 - y) * W + x) * 4; d[t] = cd[s]; d[t + 1] = cd[s + 1]; d[t + 2] = cd[s + 2]; d[t + 3] = ad[s]; }
+    TX.hull = dataTex(d, W, H, true);
   }
   /* night ground seen from the air: streets and lights */
   function texCity(seed, warm) {
@@ -4900,13 +4991,12 @@ const Museum = (() => {
   }
   function buildCabin() {
     const X = CAB.X, g = G.cabin = new T.Group(); g.position.set(X, 0, 0); S.add(g);
-    const nofog = o => Object.assign(o, { fog: false });
+    const nofog = { fog: 0 };   // (inside, no fog: it is for the clouds outside)
     texHull();
-    const mHull = look(std(nofog({ map: TX.hull, alphaMap: TX.hullA, alphaTest: .5, roughness: .45, side: T.DoubleSide })));
-    TX.hull.repeat.set(1, 1); TX.hullA.repeat.set(1, 1);
-    const mPanel = look(std(nofog({ color: 0xeceef1, roughness: .34, envMapIntensity: .8 }))), mDarkP = look(std(nofog({ color: 0x2a2f37, roughness: .5 })));
-    const mCarpet = look(std(nofog({ map: texPaint([34, 42, 64], 1.2, 256), roughness: .95 })));
-    const mFabric = look(std(nofog({ map: texPaint([28, 44, 84], .5, 256), roughness: .9 }))), mHead = look(std(nofog({ color: 0xc9ced8, roughness: .8 })));
+    const mHull = look(std({ map: TX.hull, alphaTest: .5, roughness: .45, side: T.DoubleSide }), nofog);
+    const mPanel = look(std({ color: 0xeceef1, roughness: .34, envMapIntensity: .8 }), nofog), mDarkP = look(std({ color: 0x2a2f37, roughness: .5 }), nofog);
+    const mCarpet = look(std({ map: texPaint([34, 42, 64], 1.2, 256), roughness: .95 }), nofog);
+    const mFabric = look(std({ map: texPaint([28, 44, 84], .5, 256), roughness: .9 }), nofog), mHead = look(std({ color: 0xc9ced8, roughness: .8 }), nofog);
     roomBox('cabin', X - 1.86, X + 1.86, -22, 1.2, 2.36, .42, .55);
     g.add(hull(-1, mHull), hull(1, mHull));
     flat(g, mCarpet, -1.82, 1.2, 1.82, -22, 0, true);
@@ -4945,7 +5035,7 @@ const Museum = (() => {
     const shell = rrx(.39, .66, .06, .006, .004);
     const arm = rrx(.05, .44, .025, .03, .012).rotateX(-Math.PI / 2);
     const screen = new T.BoxGeometry(.27, .18, .014);
-    const mScreen = std(nofog({ color: 0x0b1222, roughness: .22, emissive: 0x1d3a6a, emissiveIntensity: .55 }));
+    const mScreen = look(std({ color: 0x0b1222, roughness: .22, emissive: 0x1d3a6a, emissiveIntensity: .55 }), nofog);
     const I = [[cushion, mFabric, 0, .46, .02], [back, mFabric, 0, .9, -.2], [head, mHead, 0, 1.2, -.13], [shell, mDarkP, 0, .88, -.256], [arm, mDarkP, .245, .63, -.02], [screen, mScreen, 0, .93, -.272]];
     const m4 = new T.Matrix4();
     for (const [geo, mat, dx, y, dz] of I) {
@@ -4958,7 +5048,7 @@ const Museum = (() => {
     }
     /* the screen in front of the visitor: the flight map of the page plays there */
     const sz = seatAt + .81 - .272, sw = .27, sh = .18;
-    mesh(new T.BoxGeometry(sw + .03, sh + .03, .012), std(nofog({ color: 0x14171c, roughness: .4 })), -1.51, .93, sz + .002, g);
+    mesh(new T.BoxGeometry(sw + .03, sh + .03, .012), look(std({ color: 0x14171c, roughness: .4 }), nofog), -1.51, .93, sz + .002, g);
     const atlasEl = $('atlasBox'), flight = scenes.find(s => s.el.id === 'flight');
     if (atlasEl && flight) {
       const a = { id: 'flight', k: 3, sc: flight, photo: atlasEl, place: 'cabin', span: .95, shown: null, look: {}, box: null, group: new T.Group() };
@@ -4969,13 +5059,13 @@ const Museum = (() => {
       a.fixed = true; CAB.screen = a; ARTS.push(a);
     }
     /* the wing and an engine, out of the window */
-    const metal = std({ color: 0xaeb6c0, metalness: .55, roughness: .42 });
+    const metal = look(std({ color: 0xaeb6c0, metalness: .55, roughness: .42 }));
     const plan = [[-1.9, -5.4], [-16.5, -11.8], [-16.9, -13.1], [-1.9, -11.6]];
     const wing = new T.ExtrudeGeometry(new T.Shape(plan.map(([x, z]) => new T.Vector2(x, -z))), { depth: .2, bevelEnabled: false }); wing.rotateX(-Math.PI / 2);
     const wingM = mesh(wing, metal, 0, -.95, 0, g); wingM.rotation.z = -6.2 * D2R;   // dihedral: the tip rises into the window
     const tip = new T.ExtrudeGeometry(new T.Shape([new T.Vector2(0, 0), new T.Vector2(1.3, 0), new T.Vector2(1.5, 1.7), new T.Vector2(1.05, 1.7)]), { depth: .05, bevelEnabled: false }); tip.rotateY(Math.PI / 2);
     mesh(tip, metal, -16.7, .78, -11.9, g);
-    const eng = mesh(new T.CylinderGeometry(.82, .7, 3.3, 28), std({ color: 0xc7cdd4, metalness: .5, roughness: .35 }), -5.6, -1.45, -6.2, g); eng.rotation.x = Math.PI / 2;
+    const eng = mesh(new T.CylinderGeometry(.82, .7, 3.3, 28), look(std({ color: 0xc7cdd4, metalness: .5, roughness: .35 })), -5.6, -1.45, -6.2, g); eng.rotation.x = Math.PI / 2;
     mesh(new T.CircleGeometry(.72, 28), basic({ color: 0x07090c }), -5.6, -1.45, -4.53, g);
     box(g, metal, -5.75, -.9, -8.4, -5.45, -.35, -5.6);
     const nav = mesh(new T.SphereGeometry(.07, 10, 8), basic({ color: 0x3dff7a }), -16.95, .78, -12.5, g), navG = glow(g, 0x3dff7a, 1.4, -16.95, .78, -12.5, .9);
@@ -5228,7 +5318,10 @@ const Museum = (() => {
     mesh(fg, mWall, 0, 0, 1.8, g);
     const tube = new T.Shape(); roundRect(tube, -gw - .05, -.03, gw * 2 + .1, gh * 2 + .06, .38); tube.holes.push(gate);
     mesh(new T.ExtrudeGeometry(tube, { depth: .05, bevelEnabled: true, bevelThickness: .02, bevelSize: .02, bevelSegments: 2 }), look(std({ color: 0xd8dde4, roughness: .35, metalness: .3 })), 0, 0, 1.75, g);
-    box(g, std({ color: 0x07080b, roughness: .9, side: T.BackSide }), -.9, 0, 2.3, .9, 2.3, 9);
+    /* the dark way in behind the gate, seen from inside: five faces turned inward (the same shader as the rest) */
+    const mIn = look(std({ color: 0x07080b, roughness: .9 }));
+    quad(g, mIn, 6.7, 2.3, -.9, 1.15, 5.65, Math.PI / 2); quad(g, mIn, 6.7, 2.3, .9, 1.15, 5.65, -Math.PI / 2); quad(g, mIn, 1.8, 2.3, 0, 1.15, 9, Math.PI);
+    flat(g, mIn, -.9, 2.3, .9, 9, 0, true); flat(g, mIn, -.9, 2.3, .9, 9, 2.3, false);
     const sign = basic(Object.assign({ map: texText([{ text: 'MONTRÉAL', size: 150, weight: 850, color: '#ffffff', spacing: 10 }], { w: 2048, h: 220, bg: '#000000', align: 'center', top: 170 }), transparent: true, depthWrite: false }, ADD));
     sign.color.setRGB(1.3, 1.3, 1.3);
     quad(g, sign, 6.2, .67, 0, 4.75, -8.98);   // right ahead when you step off the plane, over the way in
@@ -5798,7 +5891,326 @@ const Museum = (() => {
     blob(g, 2.9, -33.3, 1.3, 1.3);
     addB(DEC.red, place(new T.TorusGeometry(1.15, .075, 16, 72, Math.PI * 1.26).rotateZ(-Math.PI * .13), -2.7, .43, -51.0));
     blob(g, -2.7, -51.0, 2.8, .7);
+    decorMtlMore(g, glows);
     glowPoints(g, glows);
+  }
+  /* ---------- Montréal, filled in: the small things that make a place feel used ----------
+     The arrivals board answering Luxembourg's departures, the exhibition's banners, a wayfinding totem, a luggage
+     cart; in each room its number in vinyl letters, track lights on the rails, a SORTIE sign, an extinguisher, labels
+     beside the paintings and a second piece (a model of the Biosphère, a server rack whose lights blink, a chess game
+     left half way, a neural network hanging in the air); by the glass, coin-operated binoculars like the ones on the
+     mountain, and a lounge corner. All of it merged into the room's few meshes, on the materials already compiled:
+     nothing here costs a shader. Nothing stands between a stop's camera and its work (the cameras stand at x = -1.59
+     looking left in rooms 1 and 3, at x = 1.59 looking right in rooms 2 and 4). */
+  const ROOMS_MTL = [[-9.6, -20], [-20.6, -31], [-31.6, -42], [-42.6, -53]];
+  const ROOM_NAMES = [['03', 'Across the Atlantic', 'Polytechnique Montréal · 2025–2030'], ['04', 'Security in the real world', 'Digital Learning Hub · 2026'], ['05', 'Beyond the code', 'Deloitte · Crack the Case · 2026'], ['06', 'Building with AI', 'PolyFinances Datathon · 2026']];
+  /* a plane in the batch, turned by ry and set at x, y, z, its texture coordinates a cell [u0, v0, u1, v1] of an atlas */
+  function cellQuad(mat, w, h, cell, x, y, z, ry = 0) {
+    const q = new T.PlaneGeometry(w, h), uv = q.attributes.uv;
+    if (cell) for (let i = 0; i < uv.count; i++) uv.setXY(i, lerp(cell[0], cell[2], uv.getX(i)), lerp(cell[1], cell[3], uv.getY(i)));
+    return addB(mat, place(q, x, y, z, ry));
+  }
+  /* the cell (col, row) of an atlas cut in cols x rows, rows counted from the top of the canvas */
+  const cellOf = (col, row, cols, rows) => [col / cols, 1 - (row + 1) / rows, (col + 1) / cols, 1 - row / rows];
+  const clampTex = t => { t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return t; };
+  const FNT = (w, s) => w + ' ' + s + 'px Archivo, system-ui, sans-serif';
+  /* the arrivals board: Luxembourg's flight has landed */
+  function texArrivals() {
+    const W = 1024, H = 520, c = cnv(W, H), g = c.getContext('2d');
+    g.fillStyle = '#080b12'; g.fillRect(0, 0, W, H);
+    g.font = FNT(820, 46); g.fillStyle = '#ffc15e'; g.fillText('ARRIVÉES', 38, 70);
+    const dw = g.measureText('ARRIVÉES').width; g.font = FNT(600, 30); g.fillStyle = '#7f93b5'; g.fillText('ARRIVALS', 38 + dw + 22, 70);
+    g.font = FNT(650, 22); g.fillStyle = '#6f82a3';
+    const cols = [38, 160, 330, 720, 820];
+    ['TIME', 'FLIGHT', 'FROM', 'BELT', 'STATUS'].forEach((t, i) => g.fillText(t, cols[i], 122));
+    const rows = [['12:50', 'NP 118', 'PARIS', '4', 'ARRIVED', '#6f82a3'], ['13:05', 'NP 2025', 'LUXEMBOURG', '7', 'LANDED', '#7ee2a8'], ['13:20', 'NP 342', 'TORONTO', '2', 'ON TIME', '#e9edf5'], ['13:45', 'NP 760', 'NEW YORK', '5', 'DELAYED', '#ffb35c'], ['14:15', 'NP 905', 'VANCOUVER', '3', 'ON TIME', '#e9edf5']];
+    rows.forEach((r, j) => {
+      const y = 176 + j * 66, hot = j === 1;
+      g.fillStyle = hot ? 'rgba(126,226,168,.12)' : j % 2 ? 'rgba(255,255,255,.03)' : 'rgba(255,255,255,0)'; g.fillRect(24, y - 44, W - 48, 60);
+      for (let i = 0; i < 4; i++) { g.font = FNT(hot ? 760 : 640, 34); g.fillStyle = hot ? '#ffffff' : '#c9d3e4'; g.fillText(r[i], cols[i], y); }
+      g.font = FNT(760, 30); g.fillStyle = r[5]; g.fillText(r[4], cols[4] - 6, y);
+    });
+    return clampTex(toTex(c));
+  }
+  /* two banners for the show, hung from the ceiling of the hall */
+  function texBanners() {
+    const W = 800, H = 1024, c = cnv(W, H), g = c.getContext('2d');
+    g.fillStyle = '#b3261e'; g.fillRect(0, 0, 400, H);                   // the red one: the name, upright
+    g.save(); g.translate(250, 975); g.rotate(-Math.PI / 2); g.fillStyle = '#fff4e6'; g.font = FNT(850, 118); g.fillText('NOÉ PALEGO', 0, 0); g.restore();
+    g.fillStyle = 'rgba(255,244,230,.82)'; g.font = FNT(700, 22); g.save(); g.translate(318, 975); g.rotate(-Math.PI / 2); g.fillText('THE JOURNEY SO FAR', 0, 0); g.restore();
+    g.fillStyle = '#ece6d8'; g.fillRect(400, 0, 400, H);                 // the pale one: where and when
+    g.fillStyle = '#1d2330'; g.textAlign = 'center';
+    g.font = FNT(820, 54); g.fillText('LUX', 600, 230); g.font = FNT(700, 64); g.fillStyle = '#b3261e'; g.fillText('↓', 600, 320);
+    g.fillStyle = '#1d2330'; g.font = FNT(820, 54); g.fillText('YUL', 600, 420);
+    g.font = FNT(650, 30); g.fillStyle = '#5b6272'; g.fillText('2022 — 2026', 600, 560);
+    g.font = FNT(700, 24); g.fillText('MUSÉE · MUSEUM', 600, 900);
+    return clampTex(toTex(c));
+  }
+  /* wayfinding, the room numbers in vinyl letters, and the labels beside the paintings */
+  function texTotem() {
+    const c = cnv(256, 512), g = c.getContext('2d');
+    g.fillStyle = '#0b0d12'; g.fillRect(0, 0, 256, 512); g.textAlign = 'left';
+    g.fillStyle = '#ffc15e'; g.font = FNT(820, 34); g.fillText('Galeries', 26, 80);
+    g.fillStyle = '#9fb0cc'; g.font = FNT(600, 26); g.fillText('Galleries', 26, 116);
+    g.fillStyle = '#ffffff'; g.font = FNT(850, 72); g.fillText('03–06', 22, 230);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 10; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(200, 320); g.lineTo(60, 320); g.moveTo(110, 270); g.lineTo(60, 320); g.lineTo(110, 370); g.stroke();
+    g.fillStyle = '#7f93b5'; g.font = FNT(600, 22); g.fillText('Vestiaire · Coats', 26, 450); g.fillText('Café ↑', 26, 482);
+    return clampTex(toTex(c));
+  }
+  function texVinyl() {
+    const W = 2048, H = 1024, c = cnv(W, H), g = c.getContext('2d');
+    g.fillStyle = 'rgba(236,231,221,.004)'; g.fillRect(0, 0, W, H);   // (all but clear: the letters keep a clean edge far away)
+    ROOM_NAMES.forEach(([n, t, s], i) => {
+      const x = (i % 2) * 1024 + 60, y = Math.floor(i / 2) * 512;
+      g.fillStyle = 'rgba(236,231,221,.92)'; g.font = FNT(850, 250); g.fillText(n, x - 10, y + 250);
+      g.font = FNT(760, 60); g.fillText(t, x, y + 350);
+      g.fillStyle = 'rgba(236,231,221,.7)'; g.font = FNT(560, 38); g.fillText(s, x, y + 412);
+    });
+    return clampTex(toTex(c));
+  }
+  /* the paintings across from each stop: invented titles, by kind (fields, grid, circles, gesture, hard edge) */
+  const DECO_TITLES = ['Two Fields, Dusk', 'Grid, Primary', 'Concentric No. 7', 'Gesture (Night Shift)', 'Sun over Bands', 'Three Fields, Winter', 'Grid, Saint-Laurent', 'Concentric No. 12'];
+  const DECO_YEARS = ['Acrylic on canvas, 2019', 'Oil on linen, 2021', 'Acrylic on panel, 2018', 'Enamel on canvas, 2022', 'Acrylic on canvas, 2020', 'Oil on canvas, 2023', 'Oil on linen, 2017', 'Acrylic on panel, 2024'];
+  function texLabels() {
+    const c = cnv(1024, 320), g = c.getContext('2d');
+    DECO_TITLES.forEach((t, i) => {
+      const x = (i % 4) * 256, y = Math.floor(i / 4) * 160;
+      g.fillStyle = '#f4f1ea'; g.fillRect(x + 4, y + 4, 248, 152);
+      g.fillStyle = '#1d2330'; g.font = FNT(740, 23); g.fillText(t, x + 20, y + 58, 220);
+      g.fillStyle = '#5b6272'; g.font = FNT(520, 18); g.fillText(DECO_YEARS[i], x + 20, y + 92, 220);
+      g.fillText('Collection du musée', x + 20, y + 120, 220);
+    });
+    return clampTex(toTex(c));
+  }
+  function texExit() {
+    const c = cnv(256, 104), g = c.getContext('2d');
+    g.fillStyle = '#0d7a3e'; g.fillRect(0, 0, 256, 104);
+    g.fillStyle = '#ffffff'; g.font = FNT(820, 44); g.textBaseline = 'middle'; g.fillText('SORTIE', 88, 55);
+    g.beginPath(); g.arc(48, 22, 8, 0, TAU); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 8; g.lineCap = g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(44, 36); g.lineTo(36, 60); g.lineTo(22, 84); g.moveTo(36, 60); g.lineTo(54, 70); g.lineTo(58, 90); g.moveTo(44, 36); g.lineTo(60, 48); g.lineTo(70, 42); g.moveTo(44, 36); g.lineTo(28, 46); g.stroke();
+    return clampTex(toTex(c));
+  }
+  function texChess() {
+    const S = 256, c = cnv(S), g = c.getContext('2d'), s = (S - 24) / 8;
+    g.fillStyle = '#3a2416'; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { g.fillStyle = (i + j) % 2 ? '#5b3a22' : '#e8dcc4'; g.fillRect(12 + i * s, 12 + j * s, s, s); }
+    return clampTex(toTex(c));
+  }
+  function texMapPlan() {
+    const W = 512, H = 360, c = cnv(W, H), g = c.getContext('2d');
+    g.fillStyle = '#f2efe8'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#1d2330'; g.font = FNT(800, 30); g.fillText('Vous êtes ici', 28, 50); g.fillStyle = '#5b6272'; g.font = FNT(560, 22); g.fillText('You are here', 28, 80);
+    g.strokeStyle = '#1d2330'; g.lineWidth = 3;
+    const rx = [40, 120, 190, 260, 330], rw = [70, 62, 62, 62, 140];
+    rx.forEach((x, i) => { g.strokeRect(x, 140, rw[i], i ? 110 : 150); g.font = FNT(700, 18); g.fillStyle = '#5b6272'; if (i && i < 5) g.fillText(i < 4 ? '0' + (i + 2) : '06', x + 16, 200); });
+    g.fillStyle = '#5b6272'; g.font = FNT(700, 16); g.fillText('ARRIVÉES', 44, 310);
+    g.fillStyle = '#ff6b2c'; g.beginPath(); g.arc(440, 222, 11, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,107,44,.45)'; g.lineWidth = 4; g.beginPath(); g.arc(440, 222, 20, 0, TAU); g.stroke();
+    return clampTex(toTex(c));
+  }
+  /* a modern rug for the lounge: charcoal, a fire-colored band */
+  function texLoungeRug() {
+    const W = 512, H = 352, c = cnv(W, H), g = c.getContext('2d');
+    g.fillStyle = '#2b2d33'; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 2600; i++) { g.fillStyle = Math.random() < .5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.06)'; g.fillRect(Math.random() * W, Math.random() * H, 3, 2); }
+    g.fillStyle = '#c4532a'; g.fillRect(0, H * .62, W, H * .08); g.fillStyle = '#d9cdb8'; g.fillRect(0, H * .74, W, H * .025);
+    g.strokeStyle = 'rgba(217,205,184,.55)'; g.lineWidth = 6; g.strokeRect(14, 14, W - 28, H - 28);
+    return clampTex(toTex(c));
+  }
+  /* small pieces */
+  function trackSpot(x, z, side, glows) {   // a can on the rail, aimed down at the wall on `side`
+    const y = 4.6, dir = V3(side * .78, -.63, 0).normalize(), q = new T.Quaternion();
+    cbx(0x121316, x - .03, y - .07, z - .045, x + .03, y + .01, z + .045);
+    const can = new T.CylinderGeometry(.05, .043, .17, 14); can.applyQuaternion(q.setFromUnitVectors(V3(0, -1, 0), dir)); can.translate(x + dir.x * .1, y - .09 + dir.y * .1, z);
+    addB(LAMP_BLACK, can);
+    const lp = V3(x + dir.x * .185, y - .09 + dir.y * .185, z), lens = new T.CircleGeometry(.038, 14);
+    lens.applyQuaternion(q.setFromUnitVectors(V3(0, 0, 1), dir)); lens.translate(lp.x, lp.y, lp.z); addB(LAMP_LENS, lens);
+    glows.push([lp.x + dir.x * .03, lp.y + dir.y * .03, lp.z, .2, 0xffe2b0, .55]);
+  }
+  function exitSign(mat, x, y, z, glows) {   // over a doorway, facing +z
+    cbx(0xe6e8ea, x - .2, y - .085, z, x + .2, y + .085, z + .07);
+    cellQuad(mat, .36, .146, null, x, y, z + .072);
+    glows.push([x, y, z + .2, .55, 0x23c26a, .35]);
+  }
+  function extinguisher(x, z) {   // on the wall at z, facing +z
+    const y = .95, zc = z + .1;
+    addB(DEC.red, place(lathe([[0, 0], [.074, 0], [.08, .025], [.08, .4], [.066, .45], [.028, .48], [0, .48]], 18), x, y, zc));
+    cgx(0x16171a, new T.CylinderGeometry(.022, .026, .07, 10), x, y + .51, zc);
+    cgx(0x16171a, boxGeo(.12, .016, .03), x + .03, y + .56, zc, 0, 0, -.18);
+    cgx(0x16171a, new T.TubeGeometry(new T.CatmullRomCurve3([V3(x - .02, y + .52, zc + .02), V3(x - .1, y + .47, zc + .04), V3(x - .1, y + .2, zc + .05), V3(x - .07, y + .1, zc + .06)]), 16, .011, 6, false), 0, 0, 0);
+    cbx(0x2a2b2f, x - .06, y + .18, z, x + .06, y + .26, zc - .07);
+    cbx(0xc0281f, x - .09, y + .72, z, x + .09, y + .9, z + .012);   // the red plate above it
+  }
+  function chair(x, z, ry, seat = 0x1b1c20) {   // a simple modern chair, facing +z before ry
+    const L = [tint(boxGeo(.44, .045, .42).translate(0, .45, 0), seat), tint(boxGeo(.44, .4, .04).rotateX(-.12).translate(0, .7, -.2), seat)];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.push(tint(new T.CylinderGeometry(.012, .012, .45, 6).translate(sx * .19, .225, sz * .18), 0x2a2c31));
+    addB(DEC.vc, place(mergeGeos(L), x, 0, z, ry));
+  }
+  function armchair(x, z, ry, col) {   // a low lounge chair, facing +z before ry
+    const L = [tint(boxGeo(.74, .14, .7).translate(0, .3, 0), col), tint(boxGeo(.74, .5, .14).rotateX(-.22).translate(0, .62, -.3), col)];
+    for (const sx of [-1, 1]) L.push(tint(boxGeo(.1, .26, .66).translate(sx * .37, .45, 0), col));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.push(tint(new T.CylinderGeometry(.014, .01, .24, 6).translate(sx * .3, .12, sz * .26), 0xc9ccd1));
+    addB(DEC.vc, place(mergeGeos(L), x, 0, z, ry));
+    blob(null, x, z, 1.1, 1.1);
+  }
+  function books(x, y, z, ry, n, seed) {   // a small pile of books
+    const r = mulberry32(seed), cols = [0xb3261e, 0x1f4aa0, 0xe8dcc4, 0x2f5a3a, 0x1b1c20, 0xd8a23a];
+    let h = y;
+    for (let i = 0; i < n; i++) { const w = .17 + r() * .06, d = .23 + r() * .05, t = .022 + r() * .018; cgx(cols[(r() * cols.length) | 0], boxGeo(w, t, d), x, h + t / 2, z, 0, ry + (r() - .5) * .3, 0); h += t; }
+  }
+  /* a model of the Biosphère (Expo 67): a geodesic sphere of struts, three-quarters of it, under glass */
+  function biosphere(x, z) {
+    const top = .82, hc = .6;   // the case's lid stays under the eye, so it reads as a lid
+    addB(MAT_WHITE, place(boxGeo(.82, top, .82), x, top / 2, z));
+    addB(DEC.glass, place(boxGeo(.74, hc, .74), x, top + hc / 2, z));
+    cgx(0x2a2b2f, boxGeo(.76, .022, .76), x, top + hc + .011, z);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) cgx(0x2a2b2f, boxGeo(.014, hc, .014), x + sx * .37, top + hc / 2, z + sz * .37);
+    const R = .25, ico = new T.IcosahedronGeometry(R, 2), p = ico.attributes.position, seen = new Set(), key = v => v.toArray().map(n => Math.round(n * 1e4)).join(',');
+    const A = V3(), B = V3(), cy = top + .06 + R * .62, struts = [];
+    for (let i = 0; i < p.count; i += 3) for (let e = 0; e < 3; e++) {
+      A.fromBufferAttribute(p, i + e); B.fromBufferAttribute(p, i + (e + 1) % 3);
+      if (A.y < -R * .58 || B.y < -R * .58) continue;
+      const k = [key(A), key(B)].sort().join('|'); if (seen.has(k)) continue; seen.add(k);
+      struts.push(capsule(A.clone().add(V3(x, cy, z)), B.clone().add(V3(x, cy, z)), .0035, .0035, 4));
+    }
+    ico.dispose();
+    addB(DEC.chrome, mergeGeos(struts));
+    addB(DEC.chrome, place(new T.TorusGeometry(R * .81, .006, 6, 48).rotateX(Math.PI / 2), x, cy - R * .58, z));
+    cgx(0x9aa3ad, new T.CylinderGeometry(R * .9, R * .95, .05, 32), x, top + .025, z);
+    blob(null, x, z, 1.2, 1.2);
+  }
+  /* a server rack, its lights blinking (a security installation) */
+  function serverRack(g, x, z) {
+    const w = .62, d = .8, h = 2.0;
+    cbx(0x0e0f12, x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2);
+    cbx(0x1c1e23, x - w / 2 + .03, .08, z + d / 2, x + w / 2 - .03, h - .08, z + d / 2 + .012);
+    const leds = [], cols = [];
+    for (let u = 0; u < 12; u++) {
+      const y = .2 + u * .145;
+      cbx(u % 3 ? 0x24272d : 0x2d3138, x - w / 2 + .06, y - .055, z + d / 2 + .012, x + w / 2 - .06, y + .055, z + d / 2 + .03);
+      cbx(0x0a0b0d, x - .12, y - .02, z + d / 2 + .03, x + .2, y + .02, z + d / 2 + .034);   // the drive slots
+      for (let k = 0; k < 3; k++) { leds.push(x - .23 + k * .035, y, z + d / 2 + .04); cols.push(0, 0, 0); }
+    }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(leds, 3)); geo.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
+    const pts = new T.Points(geo, new T.PointsMaterial(Object.assign({ size: .05, map: TX.glow, vertexColors: true, transparent: true, depthWrite: false, fog: false }, ADD)));
+    pts.frustumCulled = false; g.add(pts);
+    const n = leds.length / 3, ca = geo.attributes.color, r = mulberry32(5), ph = Array.from({ length: n }, () => [r() * 9, .6 + r() * 3.4, r()]);
+    let acc = 0;
+    ticks.push((dt, t) => {
+      if (placeNow !== 'mtl' || P < 4.25 || P > 5.9 || (acc += dt) < .08) return;
+      acc = 0;
+      for (let i = 0; i < n; i++) {
+        const [o, f, kind] = ph[i], on = Math.sin(t * f * 6.2831 + o) > (kind < .5 ? -.6 : .3);
+        const c = !on ? [.04, .05, .04] : kind < .55 ? [.25, 1.2, .45] : kind < .85 ? [1.3, .7, .15] : [.3, .6, 1.4];
+        ca.setXYZ(i, c[0], c[1], c[2]);
+      }
+      ca.needsUpdate = true;
+    });
+    blob(null, x, z, 1.1, 1.2);
+  }
+  /* a chess game left half way, on a small table, two chairs */
+  function chessTable(mBoard, x, z) {
+    cgx(0x5a3a24, boxGeo(.66, .04, .66), x, .74, z); cgx(0x2a2c31, new T.CylinderGeometry(.04, .05, .7, 10), x, .37, z); cgx(0x2a2c31, new T.CylinderGeometry(.24, .26, .025, 24), x, .0125, z);
+    addB(mBoard, place(new T.PlaneGeometry(.5, .5).rotateX(-Math.PI / 2), x, .762, z));
+    const s = .5 / 8 * (232 / 256), b0 = .5 * (232 / 256) / 2;
+    const sq = (c, r) => [x - b0 + (c + .5) * s, z - b0 + (r + .5) * s];
+    const pawn = [[0, 0], [.012, 0], [.012, .004], [.008, .008], [.005, .02], [.0075, .026], [0, .03]], tall = h => [[0, 0], [.014, 0], [.014, .005], [.009, .01], [.006, h * .7], [.01, h * .78], [.006, h * .86], [.008, h], [0, h + .004]];
+    const pieces = [[pawn, 0, 1, 1], [pawn, 2, 2, 1], [pawn, 3, 3, 1], [pawn, 5, 1, 1], [tall(.05), 4, 0, 1], [tall(.044), 3, 0, 1], [tall(.038), 6, 2, 1],
+      [pawn, 1, 6, 0], [pawn, 4, 4, 0], [pawn, 6, 6, 0], [tall(.05), 4, 7, 0], [tall(.044), 2, 5, 0], [tall(.038), 5, 5, 0]];
+    for (const [prof, c, rw, white] of pieces) { const [px, pz] = sq(c, rw); cgx(white ? 0xe9e4d8 : 0x1b1b1e, lathe(prof, 10), px, .7625, pz); }
+    cgx(0x1b1b1e, lathe(tall(.042), 10).rotateZ(Math.PI / 2), x + .3, .776, z + .05);   // a black piece already taken, lying by the board
+    chair(x, z + .62, Math.PI); chair(x, z - .62, 0);
+    blob(null, x, z, 1.5, 1.8);
+  }
+  /* a neural network hanging in the air: layers of lit nodes, every link drawn */
+  function neuralNet(x0, x1, z, y0, y1, glows) {
+    const layers = [3, 5, 5, 2], cols = [0x6fd6ff, 0xffffff, 0xffffff, 0xff8a3d], pos = layers.map((n, l) => Array.from({ length: n }, (_, i) => V3(lerp(x0, x1, l / (layers.length - 1)), lerp(y0, y1, (i + .5) / n), z)));
+    const links = [];
+    for (let l = 0; l < layers.length - 1; l++) for (const a of pos[l]) for (const b of pos[l + 1]) links.push(capsule(a, b, .0035, .0035, 4));
+    addB(DEC.chrome, mergeGeos(links));
+    const mats = {};
+    pos.forEach((L, l) => L.forEach(p => {
+      const m = mats[cols[l]] || (mats[cols[l]] = basic({ color: new T.Color(cols[l]).multiplyScalar(1.6) }));
+      addB(m, place(new T.SphereGeometry(.05, 14, 10), p.x, p.y, p.z));
+      glows.push([p.x, p.y, p.z + .02, .5, cols[l], .5]);
+    }));
+    const yb = y1 + .25;   // a bar on two wires from the ceiling, a thread down to each layer
+    for (const xw of [x0 - .1, x1 + .1]) cgx(0x2a2c31, new T.CylinderGeometry(.003, .003, 5.2 - yb, 4), xw, (5.2 + yb) / 2, z);
+    cgx(0x2a2c31, new T.CylinderGeometry(.006, .006, x1 - x0 + .2, 6).rotateZ(Math.PI / 2), (x0 + x1) / 2, yb, z);
+    for (const L of pos) { const top = L[L.length - 1]; cgx(0x2a2c31, new T.CylinderGeometry(.002, .002, yb - top.y, 4), top.x, (yb + top.y) / 2, z); }
+  }
+  /* coin-operated binoculars, like the ones at the lookout on the mountain */
+  function binoculars(x, z, ry) {
+    const L = [], green = 0x2e4a3e, steel = 0x9aa3ad;
+    L.push(tint(new T.CylinderGeometry(.2, .23, .04, 20).translate(0, .02, 0), 0x22252a), tint(new T.CylinderGeometry(.05, .07, 1.05, 14).translate(0, .56, 0), green));
+    L.push(tint(boxGeo(.14, .2, .12).translate(0, .78, .07), green), tint(boxGeo(.05, .02, .01).translate(0, .84, .136), 0xc9a24a));   // the coin box, its slot
+    const head = [tint(boxGeo(.26, .17, .3).translate(0, 0, 0), green), tint(boxGeo(.3, .03, .34).translate(0, .1, -.02), green)];
+    for (const sx of [-1, 1]) { head.push(tint(new T.CylinderGeometry(.052, .058, .2, 16).rotateX(Math.PI / 2).translate(sx * .07, -.01, -.22), green), tint(new T.CylinderGeometry(.04, .04, .012, 16).rotateX(Math.PI / 2).translate(sx * .07, -.01, -.324), 0x0a0c10)); head.push(tint(new T.CylinderGeometry(.028, .032, .07, 12).rotateX(Math.PI / 2).translate(sx * .065, .02, .18), 0x16171a)); }
+    const hg = mergeGeos(head); hg.rotateX(-.18); hg.translate(0, 1.18, 0); L.push(hg);
+    L.push(tint(new T.CylinderGeometry(.035, .035, .1, 10).translate(0, 1.07, 0), steel));
+    addB(DEC.vc, place(mergeGeos(L), x, 0, z, ry));
+    blob(null, x, z, .8, .8);
+  }
+  function floorLamp(x, z, glows) {
+    cgx(0x1b1c20, new T.CylinderGeometry(.16, .17, .025, 20), x, .0125, z); addB(DEC.chrome, place(new T.CylinderGeometry(.012, .012, 1.5, 8), x, .76, z));
+    addB(MAT_WHITE, place(lathe([[.1, 0], [.2, .28], [.19, .29], [.09, .01]], 24).translate(0, 1.42, 0), x, 0, z));
+    glows.push([x, 1.52, z, 1.1, 0xffc27a, .55], [x, 1.32, z, .6, 0xffe0b0, .5]);
+    blob(null, x, z, .7, .7);
+  }
+  function decorMtlMore(g, glows) {
+    /* the arrival hall */
+    const board = basic({ map: texArrivals(), fog: false });
+    cbx(0x0b0c10, 2.54, 2.24, -9.0, 5.26, 3.66, -8.95); cellQuad(board, 2.6, 1.32, null, 3.9, 2.95, -8.945);
+    cbx(0x2a2c31, 3.2, 3.66, -9.0, 3.26, 6.2, -8.97); cbx(0x2a2c31, 4.54, 3.66, -9.0, 4.6, 6.2, -8.97);   // hung from the ceiling
+    const ban = basic({ map: texBanners() });
+    for (const [x, z, w, h, cell] of [[-5.7, -8.72, .85, 2.05, [0, 0, .5, 1]], [-4.55, -8.72, .7, 1.7, [.5, 0, 1, 1]]]) {   // above the neon, clear of the sign
+      const y = 6.03 - h / 2;
+      cellQuad(ban, w, h, cell, x, y, z);
+      addB(DEC.chrome, place(new T.CylinderGeometry(.012, .012, w + .08, 8).rotateZ(Math.PI / 2), x, y + h / 2 + .01, z));
+      for (const sx of [-1, 1]) cgx(0x2a2c31, new T.CylinderGeometry(.003, .003, 6.2 - (y + h / 2), 4), x + sx * w * .42, (6.2 + y + h / 2) / 2, z);
+    }
+    const tot = basic({ map: texTotem() });
+    cbx(0x14161b, 2.1, 0, -8.62, 2.62, 1.78, -8.5); cellQuad(tot, .44, .88, null, 2.36, 1.24, -8.495);
+    blob(null, 2.36, -8.56, .9, .5);
+    /* a luggage cart, left by the window */
+    const cart = [tint(boxGeo(.56, .03, .82).translate(0, .13, 0), 0x2a2c31)];
+    for (const sx of [-1, 1]) { cart.push(tint(boxGeo(.03, .95, .03).translate(sx * .27, .6, -.4), 0xc9ccd1), tint(new T.CylinderGeometry(.055, .055, .03, 14).rotateZ(Math.PI / 2).translate(sx * .25, .055, -.32), 0x111111), tint(new T.CylinderGeometry(.045, .045, .03, 12).rotateZ(Math.PI / 2).translate(sx * .25, .045, .34), 0x111111)); }
+    cart.push(tint(new T.CylinderGeometry(.018, .018, .6, 8).rotateZ(Math.PI / 2).translate(0, 1.07, -.4), 0x1b1c20), tint(boxGeo(.56, .1, .03).translate(0, .19, .41), 0xc9ccd1));
+    cart.push(tint(boxGeo(.48, .2, .66).translate(0, .25, .02), 0x7a1f24), tint(boxGeo(.42, .18, .56).translate(0, .44, -.02), 0x2f4a7a), tint(capsule(V3(-.16, .6, 0), V3(.16, .6, 0), .1, .1, 10), 0x4b5232));
+    addB(DEC.vc, place(mergeGeos(cart), 1.95, 0, -6.9, -.35)); blob(null, 1.95, -6.9, 1.0, 1.2, .004, -.35);
+    /* the four rooms */
+    const vinyl = look(std({ map: texVinyl(), transparent: true, depthWrite: false, roughness: .62 })), exitM = basic({ map: texExit() }); exitM.color.setRGB(1.3, 1.3, 1.3);
+    const labels = basic({ map: texLabels() }), mBoard = look(std({ map: texChess(), roughness: .35 }));
+    ROOMS_MTL.forEach(([z0, z1], i) => {
+      const side = i % 2 ? 1 : -1, os = -side, mid = (z0 + z1) / 2, artZ = [-14.8, -25.8, -36.8, -47.8][i];
+      cellQuad(vinyl, 2.7, 1.35, cellOf(i % 2, i >> 1, 2, 2), os * 3.35, 2.72, z1 + .006);
+      exitSign(exitM, 0, 4.25, z1, glows);
+      extinguisher(side * 4.55, z1);
+      for (const sx of [-1, 1]) for (const zz of [z0 - 1.9, mid, z1 + 1.9]) if (!(sx === side && Math.abs(zz - artZ) < 1.4)) trackSpot(sx * 3.1, zz, sx, glows);
+      /* the labels beside the paintings across from the stop (see buildMtl: two works on the wall at os * 5.18) */
+      for (const [k, zp, w] of [[0, mid + 2.6, 1.25], [1, mid - 2.7, 1.7]]) {
+        const n = i * 2 + k, zc = zp + os * (w / 2 + .22);
+        cellQuad(labels, .2, .125, cellOf(n % 4, n >> 2, 4, 2), os * 5.194, 1.42, zc, -os * Math.PI / 2);
+      }
+    });
+    biosphere(3.2, -15.3);
+    serverRack(g, -4.45, -30.45);
+    chessTable(mBoard, 1.9, -40.6);
+    neuralNet(-3.5, -.7, -48.7, 3.0, 4.35, glows);
+    books(1.45, .515, -14.65, .2, 2, 31); books(.7, .515, -36.95, -.4, 3, 32);
+    /* the last room: binoculars at the glass, a lounge corner, the plan of the museum */
+    binoculars(5.6, -65.25, 0); binoculars(-7.3, -65.25, -.12);
+    addB(look(std({ map: texLoungeRug(), roughness: .95 })), place(new T.PlaneGeometry(2.6, 1.8).rotateX(-Math.PI / 2), -7.1, .006, -62.7, .08));
+    armchair(-7.75, -62.4, Math.PI - .5, 0x7a4a2a); armchair(-6.25, -63.0, Math.PI + .25, 0x3a3d44);
+    cgx(0x1b1c20, new T.CylinderGeometry(.27, .27, .03, 28), -7.05, .46, -63.6); cgx(0x1b1c20, new T.CylinderGeometry(.02, .02, .45, 8), -7.05, .225, -63.6); cgx(0x1b1c20, new T.CylinderGeometry(.16, .17, .02, 20), -7.05, .01, -63.6);
+    books(-7.1, .475, -63.58, .4, 3, 33);
+    floorLamp(-8.45, -61.6, glows);
+    const plan = basic({ map: texMapPlan() });
+    cgx(0x1b1c20, new T.CylinderGeometry(.03, .03, 1.0, 8), 7.35, .5, -61.2); cgx(0x1b1c20, new T.CylinderGeometry(.18, .2, .02, 18), 7.35, .01, -61.2);
+    cgx(0x1b1c20, boxGeo(.58, .42, .03), 7.35, 1.1, -61.2, -.6, -Math.PI / 2, 0);
+    addB(plan, new T.PlaneGeometry(.54, .38).translate(0, 0, .017).rotateX(-.6).rotateY(-Math.PI / 2).translate(7.35, 1.1, -61.2));
+    ficus(g, 8.0, -64.7, 45); blob(null, 8.0, -64.7, 1.3, 1.3);
   }
 
   /* ---------- who is where ----------
@@ -5848,7 +6260,7 @@ const Museum = (() => {
     add('mtl', { sex: 'f', hairStyle: 'long' }, { look: [-10, 4, -90], arms: 'front' }, -5.35, -65.2, Math.PI + .08);
     add('mtl', {}, { look: [-6, 4, -90], arms: 'pocket' }, -4.7, -65.3, Math.PI - .05, true);
     add('mtl', {}, { sit: true, seat: .48, look: [4, 6, -90], arms: 'lap' }, 3.7, -64.05, Math.PI);
-    add('mtl', { sex: 'f' }, W([[-1.0, -65.05], [6.6, -65.05, 4, [9, 3, -80]], [6.2, -64.9], [-1.4, -64.95, 4, [-3, 3, -80]]], { speed: .7 }), 0, 0, 0, true);
+    add('mtl', { sex: 'f' }, W([[-1.0, -64.95], [4.9, -64.95, 4, [8, 3, -80]], [4.6, -64.8], [-1.4, -64.95, 4, [-3, 3, -80]]], { speed: .7 }), 0, 0, 0, true);   // (she stops by the binoculars)
     ticks.push((dt, t) => { for (const p of PEOPLE) if (p.place === placeNow) personTick(p, dt, t); });
   }
   /* about half the seats taken: dozing, reading, looking out; the row in front of the visitor's seat stays free */
@@ -5939,15 +6351,20 @@ const Museum = (() => {
         MIR.v = { cp: new T.Vector3(), rot: new T.Matrix4(), look: new T.Vector3(), tgt: new T.Vector3(), plane: new T.Plane(), clip: new T.Vector4(), q: new T.Vector4() };
         MIR.on = true;
       }
-      const tm = api.tm = [['start', Date.now()]], bar = $('opening'), mark = n => { tm.push([n, Date.now()]); if (bar) bar.style.setProperty('--p', Math.min(1, .1 + tm.length / 17).toFixed(3)); };
+      /* the loading line: after each step, the bar heads for where the next one ends, over about the time it takes, and says what is being done */
+      const NEXT = { start: [.1, .8, 'Painting the walls'], textures: [.18, 1, 'Painting the walls'], 'canvas textures': [.32, 1.2, 'Hanging the paintings'], lux: [.42, 1, 'Boarding the plane'], cabin: [.52, .8, 'Lighting Montréal'], mtl: [.62, .9, 'Letting the visitors in'], people: [.84, 4, 'Turning on the lights'], compile: [.92, 1.2, 'Turning on the lights'], 'env lux': [.96, .8, 'Opening the doors'], 'env mtl': [.99, 1, 'Opening the doors'], 'first draw': [1, .3, 'Opening the doors'] };
+      const tm = api.tm = [], bar = $('opening'), say = $('openingText'), mark = n => { tm.push([n, Date.now()]); const x = NEXT[n]; if (bar && x) { bar.style.setProperty('--pd', x[1] + 's'); bar.style.setProperty('--p', x[0]); if (say && say.textContent !== x[2]) say.textContent = x[2]; } };
+      mark('start');
       /* the resolution: the screen's, but no more than about 4 million pixels (a 4K or Retina screen draws a little softer), and
          a step lower to begin with on a graphics chip built into the processor (the steps adjust by themselves after that) */
       Q.pr = Math.min(window.devicePixelRatio || 1, LOW ? 1.5 : 2, Math.sqrt(4.2e6 / Math.max(1, innerWidth * innerHeight)));
       try { const gl = R.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; api.gpu = name; if (/Intel|Radeon\(TM\) Graphics|Radeon Graphics|UHD|Iris|Mali|Adreno|PowerVR/i.test(name) && !/RTX|GTX|Radeon RX|Arc A/i.test(name)) Q.k = .85; } catch (e) {}
       R.setPixelRatio(Q.pr * Q.k);
+      rig();   // (the lights first: the shaders compiled early are made for them)
       BLANK = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); BLANK.colorSpace = T.SRGBColorSpace; BLANK.needsUpdate = true;
+      const hf = T.DataUtils.toHalfFloat; FLATN = new T.DataTexture(new Uint16Array([hf(.5), hf(.5), hf(1), hf(1)]), 1, 1, T.RGBAFormat, T.HalfFloatType); FLATN.needsUpdate = true;   // (a relief that is exactly flat)
       await genAll(mark); await pause();
-      texGlow(); texBlob(); texPave(); texDoor(); texLeaf(); mark('canvas textures'); await pause();
+      texGlow(); texBlob(); texPave(); texDoor(); texLeaf(); precompile(['skin', 'glass', 'leaf']); mark('canvas textures'); await pause();
       SHADOW = basic({ map: TX.shadow, transparent: true, opacity: .5, depthWrite: false, fog: false });
       BLOB = basic({ map: TX.blob, transparent: true, opacity: .62, depthWrite: false, fog: false });
       FRAME_BLACK = look(std({ color: 0x0d0f13, roughness: .42, metalness: .25 })); FRAME_BLACK.userData = { profile: 'flat', fw: .035 };
@@ -5963,9 +6380,10 @@ const Museum = (() => {
         fragmentShader: 'uniform vec3 uC; uniform float uK; varying float vY, vE; void main(){ float a = uK * pow(vE, 1.8) * pow(vY, 1.3) * smoothstep(0.0, .4, vY); gl_FragColor = vec4(uC * a, 1.0); }',
         transparent: true, depthWrite: false, side: T.DoubleSide, fog: false
       }, ADD1));
-      rig();
       CAM.layers.enable(1);   /* (layer 1: what the floor's reflection leaves out) */
-      buildLux(); mark('lux'); await pause(); buildCabin(); mark('cabin'); await pause(); buildMtl(); mark('mtl'); await pause();
+      buildLux(); precompile(['plain', 'mirror', 'vc'], true); precompilePlace(G.lux, true); mark('lux'); await pause();
+      buildCabin(); precompile(['inst']); precompilePlace(G.cabin); precompilePlace(CAB.out); mark('cabin'); await pause();
+      buildMtl(); precompile(['skin'], true); precompilePlace(G.mtl, true); mark('mtl'); await pause();
       buildPeople(); mark('people');
       G.out = CAB.out;
       KEYS.sort((a, b) => a.P - b.P);
@@ -5985,7 +6403,7 @@ const Museum = (() => {
         pmg.dispose();
       } else { ENV.lux = ENV.mtl = ENV.base; ENVK.lux = .3; ENVK.mtl = .26; }   // phones: the neutral studio light everywhere, no time spent baking
       ENV.cabin = ENV.base;   // the cabin keeps the neutral studio light: white panels, soft and even
-      await pause(); warmDraw(); mark('first draw');
+      await pause(); warmDraw(); mark('first draw'); FIELDS.clear();
       placeNow = '';
       cur = pose(P); setPlace(cur.place); applyPose(cur);
       setQuality(Q.k);
@@ -6212,7 +6630,7 @@ const cv = $('cvDialog');
 function openCV() { if (cv.open) return; if ($('contactDialog').open) Contact.close(); if (typeof cv.showModal === 'function') cv.showModal(); else cv.setAttribute('open', ''); }
 document.querySelectorAll('[data-open-cv]').forEach(b => b.addEventListener('click', openCV));
 $('closeCV').addEventListener('click', () => cv.close ? cv.close() : cv.removeAttribute('open'));
-cv.addEventListener('click', e => { if (e.target === cv) cv.close(); });
+backdropClose(cv, () => cv.close ? cv.close() : cv.removeAttribute('open'));
 
 function makeGrain() {
   const S = 160, c = document.createElement('canvas'); c.width = c.height = S;
