@@ -3642,6 +3642,275 @@ const Museum = (() => {
     for (const a of swapped) a.quad.material = PUNCH;
   }
 
+  /* ---------- the camera's eye: the rooms drawn in high range, then developed like film ----------
+     Each frame is drawn into a high-range picture, with its own antialiasing. On its way to the screen it gets
+     the soft shadow where things meet and touch (worked out from the depth: ambient occlusion), a glow around
+     everything bright (bloom, from a chain of ever smaller copies), the film curve (ACES), a grade of its own
+     in each place, and a fine dither so the dark gradients never band. The alpha goes through untouched: the
+     holes the photos show through stay holes, and the light that adds up over them still adds up. */
+  const POST = { on: false, ao: false, aoOn: false, rt: null, bl: [], M: {}, w: 0, h: 0, t: 0, grade: null, skip: {} };
+  const GL_PV = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+  const GL_PH = 'float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }\n';
+  /* the 13 taps of a good downsample (Jimenez, 2014): no shimmer when something small and bright moves */
+  const GL_DOWN13 = [
+    'uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;',
+    'vec3 s(float x, float y) { return max(texture2D(tSrc, vUv + vec2(x, y) * uTexel).rgb, vec3(0.)); }'
+  ].join('\n');
+  const GL_PRE = GL_PH + GL_DOWN13 + '\n' + [
+    'uniform vec4 uThr;',
+    'vec4 kw(vec3 a, vec3 b, vec3 c, vec3 d) { vec3 m = (a + b + c + d) * .25; float w = 1. / (1. + lum(m)); return vec4(m * w, w); }',   /* (the brightest pixels count less: no flicker) */
+    'void main() {',
+    '  vec3 a = s(-2., 2.), b = s(0., 2.), c = s(2., 2.), d = s(-2., 0.), e = s(0., 0.), f = s(2., 0.), g = s(-2., -2.), h = s(0., -2.), i = s(2., -2.);',
+    '  vec3 j = s(-1., 1.), k = s(1., 1.), l = s(-1., -1.), m = s(1., -1.);',
+    '  vec4 q = kw(j, k, l, m) * .5 + (kw(a, b, d, e) + kw(b, c, e, f) + kw(d, e, g, h) + kw(e, f, h, i)) * .125;',
+    '  vec3 col = q.rgb / q.a;',
+        '  col = min(col, vec3(48.));',
+    '  float br = max(col.r, max(col.g, col.b)), rq = clamp(br - uThr.y, 0., uThr.z); rq = uThr.w * rq * rq;',
+    '  gl_FragColor = vec4(col * max(rq, br - uThr.x) / max(br, 1e-4), 1.);',
+    '}'
+  ].join('\n');
+  const GL_DOWN = GL_DOWN13 + '\n' + [
+    'void main() {',
+    '  vec3 a = s(-2., 2.), b = s(0., 2.), c = s(2., 2.), d = s(-2., 0.), e = s(0., 0.), f = s(2., 0.), g = s(-2., -2.), h = s(0., -2.), i = s(2., -2.);',
+    '  vec3 j = s(-1., 1.), k = s(1., 1.), l = s(-1., -1.), m = s(1., -1.);',
+    '  gl_FragColor = vec4(e * .125 + (a + c + g + i) * .03125 + (b + d + f + h) * .0625 + (j + k + l + m) * .125, 1.);',
+    '}'
+  ].join('\n');
+  /* (the way back up: a 3 x 3 tent of the smaller copy, added onto the larger one) */
+  const GL_UP = [
+    'uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uK; varying vec2 vUv;',
+    'vec3 s(float x, float y) { return texture2D(tSrc, vUv + vec2(x, y) * uTexel).rgb; }',
+    'void main() {',
+    '  vec3 c = s(0., 0.) * 4. + (s(-1., 0.) + s(1., 0.) + s(0., -1.) + s(0., 1.)) * 2. + s(-1., -1.) + s(1., -1.) + s(-1., 1.) + s(1., 1.);',
+    '  gl_FragColor = vec4(c * (uK / 16.), 1.);',
+    '}'
+  ].join('\n');
+  /* the soft shadows where surfaces meet (scalable ambient obscurance, McGuire 2012), at half the resolution, from the depth alone */
+  const GL_DEPTH = [
+    'uniform sampler2D tDepth; uniform mat4 uPInv; uniform vec2 uNF;',
+    'float viewZ(float d) { return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }',   /* (meters in front of the camera) */
+    'vec3 vpos(vec2 uv) { float d = texture2D(tDepth, uv).r; vec4 p = uPInv * vec4(uv * 2. - 1., d * 2. - 1., 1.); return p.xyz / p.w; }'
+  ].join('\n');
+  const GL_SSAO = GL_DEPTH + '\n' + [
+    'uniform vec2 uFull, uRes; uniform float uRad, uInt, uPy, uT;',
+    'varying vec2 vUv;',
+    'void main() {',
+    '  float d = texture2D(tDepth, vUv).r;',
+    '  if (d > .99999) { gl_FragColor = vec4(1., 1e4, 0., 1.); return; }',
+    '  vec3 P = vpos(vUv);',
+    '  vec2 tx = 1. / uFull;',
+    '  vec3 Pr = vpos(vUv + vec2(tx.x, 0.)), Pl = vpos(vUv - vec2(tx.x, 0.)), Pu = vpos(vUv + vec2(0., tx.y)), Pd = vpos(vUv - vec2(0., tx.y));',
+    '  vec3 dx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl, dy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;',
+    '  vec3 N = normalize(cross(dx, dy));',
+    '  float z = -P.z, rpx = min(uRad * uPy * .5 * uRes.y / z, 40.);',   /* the radius on screen, in pixels of this target */
+    '  if (rpx < 1.) { gl_FragColor = vec4(1., z, 0., 1.); return; }',
+    '  vec2 ip = floor(gl_FragCoord.xy);',
+    '  float ang = fract(52.9829189 * fract(dot(ip, vec2(.06711056, .00583715)))) * 6.2831853 + uT;',   /* (interleaved gradient noise: the blur after takes it away) */
+    '  float r2 = uRad * uRad, sum = 0.;',
+    '  for (int i = 0; i < 12; i++) {',
+    '    float fi = (float(i) + .5) / 12., a = ang + float(i) * 2.3999632;',
+    '    vec2 o = vec2(cos(a), sin(a)) * (rpx * fi) / uRes;',
+    '    vec3 v = vpos(vUv + o) - P;',
+    '    float vv = dot(v, v), vn = dot(v, N), f = max(r2 - vv, 0.);',
+    '    sum += f * f * f * max((vn - .012 * z) / (.004 + vv), 0.);',
+    '  }',
+    '  float ao = max(0., 1. - sum * uInt * 5. / (r2 * r2 * r2 * 12.));',
+    '  ao = mix(1., ao, smoothstep(.3, 1.3, z));',   /* (right in front of the lens, a seat back would throw a halo on everything behind it) */
+    '  gl_FragColor = vec4(ao, z, 0., 1.);',
+    '}'
+  ].join('\n');
+  /* (a blur that keeps to its own surface: neighbors at another depth do not count) */
+  const GL_AOBLUR = [
+    'uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;',
+    'void main() {',
+    '  vec2 c = texture2D(tSrc, vUv).rg; float z = c.g, s = c.r * .2, w = .2;',
+    '  for (int i = 1; i <= 4; i++) {',
+    '    float g = i == 1 ? .18 : i == 2 ? .14 : i == 3 ? .09 : .05;',
+    '    vec2 a = texture2D(tSrc, vUv + uDir * float(i)).rg, b = texture2D(tSrc, vUv - uDir * float(i)).rg;',
+    '    float wa = g * max(0., 1. - abs(a.g - z) / z * 24.), wb = g * max(0., 1. - abs(b.g - z) / z * 24.);',
+    '    s += a.r * wa + b.r * wb; w += wa + wb;',
+    '  }',
+    '  gl_FragColor = vec4(s / w, z, 0., 1.);',
+    '}'
+  ].join('\n');
+  /* the development: occlusion, bloom, the film curve, the grade, the dither; the alpha as it was */
+  const GL_OUT = GL_PH + [
+    'uniform sampler2D tScene, tBloom; uniform vec2 uTexel; uniform float uExpo, uBloom, uCA, uT, uSat, uCon;',
+    'uniform vec3 uLift, uGain, uGam; uniform float uDbg;',
+    '#ifdef AO',
+    'uniform sampler2D tAO; uniform vec2 uAOTexel; uniform float uAOk;',
+    GL_DEPTH,
+    'uniform vec4 uShA[3], uShB[3]; uniform vec3 uShC; uniform float uShN, uShK[3]; uniform mat4 uCamW;',
+    /* light falling through the laylights: each shaft is the glass rectangle pushed down along the light, to the floor.
+       The ray from the eye to what the pixel shows crosses it (worked out exactly, in the shaft's own sheared frame);
+       six steps along that stretch add up the haze, thicker near the glass, in streaks behind the glazing bars. */
+    'vec3 shafts(vec2 uv) {',
+    '  if (uShN < .5) return vec3(0.);',
+    '  float d = texture2D(tDepth, uv).r; vec3 vp = vpos(uv); if (d > .99999) vp *= 60. / max(-vp.z, .001);',
+    '  vec3 o = uCamW[3].xyz, D = (uCamW * vec4(vp, 1.)).xyz - o; float acc = 0.;',
+    '  for (int i = 0; i < 3; i++) {',
+    '    if (float(i) >= uShN) break;',
+    '    vec4 A = uShA[i], B = uShB[i];',   /* A: x0, x1, z0, z1 under the glass; B: the height of the glass, the shear in x and z per meter down, the bar spacing */
+    '    vec3 lo = vec3(o.x + (o.y - B.x) * B.y, o.y, o.z + (o.y - B.x) * B.z), ld = vec3(D.x + D.y * B.y, D.y, D.z + D.y * B.z);',
+    '    vec3 inv = 1. / (abs(ld) + 1e-5) * sign(ld + 1e-7);',
+    '    vec3 t0 = (vec3(A.x, 0., A.z) - lo) * inv, t1 = (vec3(A.y, B.x, A.w) - lo) * inv;',
+    '    vec3 tn3 = min(t0, t1), tf3 = max(t0, t1);',
+    '    float tn = max(max(tn3.x, tn3.y), max(tn3.z, 0.)), tf = min(min(tf3.x, tf3.y), min(tf3.z, 1.));',
+    '    if (tf <= tn) continue;',
+    '    float seg = (tf - tn) * length(D) / 6., s = 0.;',
+    '    for (int k = 0; k < 6; k++) {',
+    '      vec3 p = lo + ld * (tn + (tf - tn) * (float(k) + .5) / 6.);',
+    '      float ex = smoothstep(A.x, A.x + .7, p.x) * smoothstep(A.y, A.y - .7, p.x) * smoothstep(A.z, A.z + .7, p.z) * smoothstep(A.w, A.w - .7, p.z);',
+    '      float h = p.y / B.x, bars = .62 + .38 * smoothstep(.12, .45, abs(fract(p.x / B.w) - .5)) * smoothstep(.12, .45, abs(fract(p.z / B.w) - .5));',
+    '      float drift = .78 + .22 * sin(p.x * 1.7 + p.z * .9 + uT * .23) * sin(p.z * 1.3 - p.y * .8 - uT * .17);',
+    '      s += ex * (.25 + .75 * h * h) * bars * drift;',
+    '    }',
+    '    acc += s * seg * uShK[i];',
+    '  }',
+    '  return uShC * (1. - exp(-acc * .085));',
+    '}',
+    'float aoAt(vec2 uv) {',   /* the half-size occlusion brought up to size, each of its four pixels weighted by how close its depth is */
+    '  float z = viewZ(texture2D(tDepth, uv).r);',
+    '  vec2 p = uv / uAOTexel - .5, f = fract(p), b = (floor(p) + .5) * uAOTexel;',
+    '  vec2 s0 = texture2D(tAO, b).rg, s1 = texture2D(tAO, b + vec2(uAOTexel.x, 0.)).rg, s2 = texture2D(tAO, b + vec2(0., uAOTexel.y)).rg, s3 = texture2D(tAO, b + uAOTexel).rg;',
+    '  vec4 w = vec4((1. - f.x) * (1. - f.y), f.x * (1. - f.y), (1. - f.x) * f.y, f.x * f.y);',
+    '  w /= .015 + abs(vec4(s0.g, s1.g, s2.g, s3.g) - z) / z;',
+    '  return dot(vec4(s0.r, s1.r, s2.r, s3.r), w) / max(dot(w, vec4(1.)), 1e-6);',
+    '}',
+    '#endif',
+    'varying vec2 vUv;',
+    'vec3 rrt(vec3 v) { vec3 a = v * (v + .0245786) - .000090537; vec3 b = v * (.983729 * v + .432951) + .238081; return a / b; }',
+    'vec3 aces(vec3 c) {',
+    '  const mat3 I = mat3(vec3(.59719, .076, .0284), vec3(.35458, .90834, .13383), vec3(.04823, .01566, .83777));',
+    '  const mat3 O = mat3(vec3(1.60475, -.10208, -.00327), vec3(-.53108, 1.10813, -.07276), vec3(-.07367, -.00605, 1.07602));',
+    '  return clamp(O * rrt(I * (c / .6)), 0., 1.);',
+    '}',
+    'vec3 srgb(vec3 c) { return mix(pow(c, vec3(.41666)) * 1.055 - .055, c * 12.92, vec3(lessThanEqual(c, vec3(.0031308)))); }',
+    'void main() {',
+    '  vec4 sc = texture2D(tScene, vUv);',
+    '  vec3 c = sc.rgb;',
+    '  vec2 d = vUv - .5; float r2 = dot(d, d);',
+    '  if (uCA > 0.) { vec2 o = d * r2 * uCA; c.r = texture2D(tScene, vUv - o).r; c.b = texture2D(tScene, vUv + o).b; }',
+    '#ifdef AO',
+    '  if (uAOk > 0.) c *= mix(1., aoAt(vUv), uAOk);',
+    '#endif',
+    '#ifdef AO',
+    '  c += shafts(vUv);',
+    '#endif',
+    '  c += texture2D(tBloom, vUv).rgb * uBloom;',
+    '  c = aces(c * uExpo);',
+    '  c = pow(max(c * uGain + uLift * (1. - c), 0.), uGam);',   /* the grade: lift the shadows, tint the highlights, bend the middle */
+    '  float l = lum(c); c = max(mix(vec3(l), c, uSat), 0.);',
+    '  c = mix(c, c * c * (3. - 2. * c), uCon);',
+    '  c = srgb(clamp(c, 0., 1.));',
+    '  vec2 ip = gl_FragCoord.xy + fract(uT * 7.31) * vec2(37., 17.);',
+    '  c += (fract(52.9829189 * fract(dot(ip, vec2(.06711056, .00583715)))) - .5) / 255. * sc.a;',
+    '  gl_FragColor = vec4(c, sc.a);',
+    '#ifdef AO',
+    '  if (uDbg > .5) gl_FragColor = vec4(vec3(aoAt(vUv)), 1.);',   /* (a debug view: the occlusion alone) */
+    '#endif',
+    '}'
+  ].join('\n');
+  /* each place has its own grade: Luxembourg warm and golden, the cabin clean, Montréal a cool night with warm lights */
+  const GRADES = {
+    lux: { shaft: [1.2, 1.1, .92], expo: 1.08, bloom: .4, ao: .9, lift: [.004, .006, .014], gain: [1.04, 1.0, .94], gam: [1, 1, 1.02], sat: 1.06, con: .12 },
+    cabin: { shaft: [0, 0, 0], expo: .86, bloom: .45, ao: .8, lift: [.004, .005, .01], gain: [1.0, 1.0, .99], gam: [1, 1, 1], sat: 1.04, con: .1 },
+    mtl: { shaft: [.4, .42, .46], expo: 1.08, bloom: .5, ao: .9, lift: [.0, .008, .02], gain: [1.03, 1.0, .95], gam: [1.02, 1, .98], sat: 1.08, con: .14 }
+  };
+  function postInit() {
+    const ext = R.extensions;
+    if (!ext.has('EXT_color_buffer_float') && !ext.has('EXT_color_buffer_half_float')) return false;
+    POST.ao = !LOW;
+    const HF = { type: T.HalfFloatType, depthBuffer: false, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter };
+    POST.rt = new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: LOW ? 0 : IGPU ? 2 : 4, depthTexture: POST.ao ? new T.DepthTexture(4, 4) : null, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter });
+    for (let i = 0; i < 6; i++) POST.bl.push(new T.WebGLRenderTarget(4, 4, HF));
+    const V2 = () => new T.Vector2(), mk = (fs, U, o = {}) => new T.ShaderMaterial(Object.assign({ uniforms: U, vertexShader: GL_PV, fragmentShader: fs, depthTest: false, depthWrite: false }, o));
+    const M = POST.M;
+    M.pre = mk(GL_PRE, { tSrc: { value: null }, uTexel: { value: V2() }, uThr: { value: new T.Vector4() } });
+    M.down = mk(GL_DOWN, { tSrc: { value: null }, uTexel: { value: V2() } });
+    M.up = mk(GL_UP, { tSrc: { value: null }, uTexel: { value: V2() }, uK: { value: 1 } }, { transparent: true, blending: T.CustomBlending, blendEquation: T.AddEquation, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
+    const UD = { tDepth: { value: POST.ao ? POST.rt.depthTexture : null }, uPInv: { value: new T.Matrix4() }, uNF: { value: V2() } };
+    const UO = { tScene: { value: POST.rt.texture }, tBloom: { value: POST.bl[0].texture }, uTexel: { value: V2() }, uExpo: { value: 1.08 }, uBloom: { value: .5 }, uCA: { value: LOW ? 0 : .0045 }, uT: { value: 0 }, uSat: { value: 1 }, uCon: { value: 0 }, uLift: { value: new T.Vector3() }, uGain: { value: new T.Vector3(1, 1, 1) }, uGam: { value: new T.Vector3(1, 1, 1) }, uDbg: { value: 0 } };
+    if (POST.ao) {
+      POST.aoA = new T.WebGLRenderTarget(4, 4, HF); POST.aoB = new T.WebGLRenderTarget(4, 4, HF);
+      M.ao = mk(GL_SSAO, Object.assign({}, UD, { uFull: { value: V2() }, uRes: { value: V2() }, uRad: { value: .6 }, uInt: { value: 1.35 }, uPy: { value: 1 }, uT: { value: 0 } }));
+      M.blur = mk(GL_AOBLUR, { tSrc: { value: null }, uDir: { value: V2() } });
+      Object.assign(UO, UD, { tAO: { value: POST.aoA.texture }, uAOTexel: { value: V2() }, uAOk: { value: .9 }, uShA: { value: [0, 1, 2].map(() => new T.Vector4()) }, uShB: { value: [0, 1, 2].map(() => new T.Vector4(1, 0, 0, 1)) }, uShC: { value: new T.Color(1, .9, .74) }, uShN: { value: 0 }, uShK: { value: [1, 1, 1] }, uCamW: { value: new T.Matrix4() } });
+    }
+    M.out = mk(GL_OUT, UO, { defines: POST.ao ? { AO: 1 } : {} });
+    POST.quad = new T.Mesh(new T.PlaneGeometry(2, 2), M.out); POST.quad.frustumCulled = false;
+    POST.sc = new T.Scene(); POST.sc.add(POST.quad); POST.cam = new T.Camera();
+    POST.on = true;
+    postGrade('lux');
+    return true;
+  }
+  /* (its shaders, compiled with the rest behind the loading screen) */
+  function postCompile() {
+    if (!POST.on) return;
+    const sc = new T.Scene();
+    for (const k in POST.M) { const q = new T.Mesh(POST.quad.geometry, POST.M[k]); q.frustumCulled = false; sc.add(q); }
+    R.setRenderTarget(POST.bl[0]); R.compile(sc, POST.cam); R.setRenderTarget(null); R.compile(sc, POST.cam);
+  }
+  function postSize() {
+    if (!POST.on) return;
+    const pr = R.getPixelRatio(), w = Math.max(2, Math.round(VW * pr)), h = Math.max(2, Math.round(VH * pr));
+    if (w === POST.w && h === POST.h) return;
+    POST.w = w; POST.h = h;
+    POST.rt.setSize(w, h);
+    let bw = w, bh = h;
+    for (const t of POST.bl) { bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1); t.setSize(bw, bh); }
+    if (POST.ao) { POST.aoA.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); POST.aoB.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); }
+    const U = POST.M.out.uniforms; U.uTexel.value.set(1 / w, 1 / h);
+    if (POST.ao) U.uAOTexel.value.set(1 / POST.aoA.width, 1 / POST.aoA.height);
+  }
+  function postGrade(place) {
+    const g = GRADES[place] || GRADES.lux, U = POST.M.out.uniforms;
+    POST.grade = g;
+    U.uExpo.value = g.expo; U.uBloom.value = g.bloom; U.uSat.value = g.sat; U.uCon.value = g.con;
+    U.uLift.value.fromArray(g.lift); U.uGain.value.fromArray(g.gain); U.uGam.value.set(1 / g.gam[0], 1 / g.gam[1], 1 / g.gam[2]);
+    if (POST.ao) {
+      U.uAOk.value = g.ao;
+      const L = SHAFTS[place] || [];
+      U.uShN.value = Math.min(3, L.length);
+      L.slice(0, 3).forEach((q, i) => { U.uShA.value[i].set(q.x0, q.x1, q.z0, q.z1); U.uShB.value[i].set(q.top, q.sx, q.sz, q.bar); U.uShK.value[i] = q.k || 1; });
+      U.uShC.value.setRGB(g.shaft[0], g.shaft[1], g.shaft[2]);
+    }
+  }
+  const SHAFTS = {};
+  function pass(m, rt) { POST.quad.material = m; R.setRenderTarget(rt); R.render(POST.sc, POST.cam); }
+  /* one frame: the scene into the high-range picture, then the passes, then the screen */
+  function draw(dt = 0) {
+    if (!POST.on) { R.render(S, CAM); return; }
+    const ac = R.autoClear; R.autoClear = false;   // (each pass covers its whole target; the bloom's way up adds onto what is there)
+    R.setRenderTarget(POST.rt); R.clear(); R.render(S, CAM);
+    const M = POST.M, B = POST.bl, w = POST.w, h = POST.h;
+    POST.t += dt;
+    /* the bloom: down the chain, then back up it, each step added onto the larger one */
+    M.pre.uniforms.tSrc.value = POST.rt.texture; M.pre.uniforms.uTexel.value.set(1 / w, 1 / h);
+    const th = 2.2, kn = 1.1; M.pre.uniforms.uThr.value.set(th, th - kn, 2 * kn, .25 / kn);
+    if (!POST.skip.bloom) {
+    pass(M.pre, B[0]);
+    for (let i = 1; i < B.length; i++) { const s = B[i - 1]; M.down.uniforms.tSrc.value = s.texture; M.down.uniforms.uTexel.value.set(1 / s.width, 1 / s.height); pass(M.down, B[i]); }
+    for (let i = B.length - 2; i >= 0; i--) { const s = B[i + 1]; M.up.uniforms.tSrc.value = s.texture; M.up.uniforms.uTexel.value.set(1 / s.width, 1 / s.height); M.up.uniforms.uK.value = .85; pass(M.up, B[i]); }
+    }
+    /* the occlusion: worked out at half size, blurred along its surfaces both ways */
+    const U = M.out.uniforms;
+    POST.aoOn = POST.ao && Q.k > .66 && POST.grade.ao > 0 && !POST.skip.ao;
+    if (POST.aoOn) {
+      const A = M.ao.uniforms, a = POST.aoA, b = POST.aoB;
+      A.uPInv.value.copy(CAM.projectionMatrixInverse); A.uNF.value.set(CAM.near, CAM.far);
+      A.uFull.value.set(w, h); A.uRes.value.set(a.width, a.height); A.uPy.value = CAM.projectionMatrix.elements[5]; A.uT.value = 0;
+      pass(M.ao, a);
+      M.blur.uniforms.tSrc.value = a.texture; M.blur.uniforms.uDir.value.set(1.5 / a.width, 0); pass(M.blur, b);
+      M.blur.uniforms.tSrc.value = b.texture; M.blur.uniforms.uDir.value.set(0, 1.5 / a.height); pass(M.blur, a);
+      U.uNF.value.set(CAM.near, CAM.far); U.uAOk.value = POST.grade.ao; U.uCamW.value.copy(CAM.matrixWorld);
+    } else if (POST.ao) { U.uAOk.value = 0; U.uNF.value.set(CAM.near, CAM.far); U.uCamW.value.copy(CAM.matrixWorld); }
+    if (POST.ao) { const A = U.uPInv; A.value.copy(CAM.projectionMatrixInverse); }
+    U.uT.value = POST.t;
+    pass(M.out, null);
+    R.autoClear = ac;
+  }
+
   /* ---------- the camera path ---------- */
   function K(Pv, place, x, y, z, yaw, pitch = 0, o) {
     const k = Object.assign({ P: Pv, place, x, y, z, yaw: yaw * D2R, pitch: pitch * D2R, roll: 0, fov: 0, sx: 0, sy: 0 }, o || {});
@@ -3746,7 +4015,7 @@ const Museum = (() => {
     if (!LOW) beam(g, Fp.clone().add(new T.Vector3(0, -.08, -.08)), Tp, Math.max(W, H) * .58 + .3);
     const c = [[-W / 2, H / 2], [W / 2, H / 2], [W / 2, -H / 2], [-W / 2, -H / 2]];
     a.corners = c.map(([x, y]) => new T.Vector3(a.A.x + a.rx * x + a.n.x * .0195, a.A.y + y, a.A.z + a.rz * x + a.n.z * .0195));
-    fitProxy(a);
+    shade(g); fitProxy(a);
   }
   /* a CSS transform that maps a box (w x h) onto a screen quad: a projective transform (homography) */
   function quadCSS(w, h, q) {
@@ -3782,6 +4051,22 @@ const Museum = (() => {
     }
   }
 
+  /* ---------- shadows: the two spots that light the works throw real ones ----------
+     Everything solid and lit throws a shadow; everything receives them (one and the same shader for all: a material
+     drawn both with and without would be compiled twice). Lights, glass, glows and the photos' holes throw none.
+     The shadow maps are drawn once a frame (the floor's reflection uses the same ones), and not at all on phones. */
+  let SHADOWS = false, IGPU = false, FRAME = 0;
+  function shade(root) {
+    if (!SHADOWS) return root;
+    root.traverse(o => {
+      if (!o.isMesh && !o.isPoints && !o.isSprite && !o.isLine) return;
+      const m = o.material;
+      o.receiveShadow = true;
+      o.castShadow = !!(o.isMesh && m && !Array.isArray(m) && m.isMeshStandardMaterial && !m.transparent && !o.userData.noCast);
+    });
+    return root;
+  }
+
   /* ---------- light: one small rig, moved to where the camera is ---------- */
   function rig() {
     LIT.hemi = new T.HemisphereLight(0x9fb2d8, 0x20160e, .5); S.add(LIT.hemi);
@@ -3789,6 +4074,7 @@ const Museum = (() => {
     for (let i = 0; i < 3; i++) {
       const s = new T.SpotLight(0xffe0bd, 0, 16, .5, .92, 1.6);
       s.target = new T.Object3D(); S.add(s, s.target); LIT.spots.push(s);
+      if (SHADOWS && i < 2) { s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.bias = -.00025; s.shadow.normalBias = .018; s.shadow.radius = 2.6; s.shadow.camera.near = .25; }
     }
     LIT.warm = new T.PointLight(0xffb870, 0, 40, 1.6); S.add(LIT.warm);
     LIT.moon = new T.DirectionalLight(0xa9bfff, 0); LIT.moon.position.set(-30, 40, 30); S.add(LIT.moon, LIT.moon.target);
@@ -3822,6 +4108,7 @@ const Museum = (() => {
     for (const r of LIT.rects) r.intensity = 0;
     LIT.warm.intensity = 0; LIT.moon.intensity = 0;
     (LIGHTING[o.place] || (() => {}))(o);
+    if (SHADOWS) LIT.spots.forEach((s, i) => { if (!s.castShadow) return; s.shadow.autoUpdate = false; if (s.intensity > 0 && (s.userData.off !== false || ((FRAME + i) & 1) === 0)) s.shadow.needsUpdate = true; s.userData.off = !(s.intensity > 0); });
   }
 
   /* ---------- the frame loop ---------- */
@@ -3832,6 +4119,7 @@ const Museum = (() => {
     if (SKY[p]) SKY[p]();
     roomsFor(p);
     if (ENV[p]) { S.environment = ENV[p]; S.environmentIntensity = ENVK[p] || 1; }
+    if (POST.on) postGrade(p);
   }
   const ENV = {}, ENVK = { lux: 1, mtl: 1, cabin: .9 };
   /* each place lights itself: its own room, rendered into an environment map, gives the soft fill light and the reflections */
@@ -3841,6 +4129,7 @@ const Museum = (() => {
     for (const m of MIR.mats) m.userData.mir.value = 0;
     for (const a of ARTS) { a.quad.material = a.proxy; a.shown = null; }
     S.position.set(-at.x, -at.y, -at.z); S.updateMatrixWorld(true);
+    if (SHADOWS) { R.shadowMap.needsUpdate = true; for (const s of LIT.spots) if (s.castShadow && s.intensity > 0) s.shadow.needsUpdate = true; }
     const rt = pm.fromScene(S, .035, .05, 300);
     S.position.set(0, 0, 0); S.updateMatrixWorld(true);
     for (const m of MIR.mats) m.userData.mir.value = m.userData.mir0;
@@ -3855,7 +4144,7 @@ const Museum = (() => {
   const Q = { k: 1, pr: 1, base: 0, ema: 0, slow: 0, fast: 0, hold: 0, n: 0, last: 0, t: 0, cap: 1, capT: 0, upAt: -99 };
   function setQuality(k) {
     Q.k = clamp(k, .5, 1);
-    R.setPixelRatio(Q.pr * Q.k); R.setSize(VW, VH, false);
+    R.setPixelRatio(Q.pr * Q.k); R.setSize(VW, VH, false); postSize();
     if (MIR.rt) { const pr = R.getPixelRatio() * .5; MIR.rt.setSize(Math.max(2, Math.round(VW * pr)), Math.max(2, Math.round(VH * pr))); }
     if (GLOWPTS) GLOWPTS.uniforms.uScale.value = VH * R.getPixelRatio() / (2 * Math.tan(FOV * D2R / 2));
     root.classList.toggle('lite', Q.k < .86);
@@ -3882,7 +4171,7 @@ const Museum = (() => {
   }
   function loop(dt, now) {
     if (!api.on) return false;
-    clock += dt;
+    clock += dt; FRAME++;
     adapt(dt, now);
     const o = cur = pose(P);
     setPlace(o.place);
@@ -3893,8 +4182,9 @@ const Museum = (() => {
     placePhotos(o);
     const v = veilAt(P);
     veil.style.opacity = v > .002 ? v.toFixed(3) : '0';
-    if (MIR.on && placeNow !== 'cabin' && v < .985) mirrorPass();
-    R.render(S, CAM);
+    if (SHADOWS && !POST.skip.shadow) R.shadowMap.needsUpdate = true;
+    if (MIR.on && placeNow !== 'cabin' && v < .985 && !POST.skip.mirror) mirrorPass();
+    draw(dt);
   }
   /* ---------- no stutter on the way: everything compiled and uploaded behind the loading screen ----------
      A shader is compiled the first time it draws (on Windows, really only then), and a texture is sent to the
@@ -3923,16 +4213,19 @@ const Museum = (() => {
         const b = new T.Bone(), m = new T.SkinnedMesh(g, look(std({ vertexColors: true }))); m.add(b); m.bind(new T.Skeleton([b])); sc.add(m);
       }
     }
-    if (refl) { R.setRenderTarget(MIR.rt); R.compile(sc, MIR.cam, S); R.setRenderTarget(null); } else R.compile(sc, CAM, S);
+    shade(sc);
+    if (refl) { R.setRenderTarget(MIR.rt); R.compile(sc, MIR.cam, S); R.setRenderTarget(null); } else { R.setRenderTarget(POST.on ? POST.rt : null); R.compile(sc, CAM, S); R.setRenderTarget(null); }
   }
   function precompilePlace(g, refl) {
-    R.compile(g, CAM, S);
+    shade(g);
+    R.setRenderTarget(POST.on ? POST.rt : null); R.compile(g, CAM, S); R.setRenderTarget(null);
     if (refl && MIR.rt) { R.setRenderTarget(MIR.rt); R.compile(g, MIR.cam, S); R.setRenderTarget(null); }
   }
   async function warm() {
     const extra = new T.Group(); S.add(extra);
-    for (const a of ARTS) { const m = new T.Mesh(a.quad.geometry, a.proxy); extra.add(m); }   /* the photos' stand-ins, not in the scene yet */
-    const screen = R.compileAsync(S, CAM);
+    for (const a of ARTS) { const m = new T.Mesh(a.quad.geometry, a.proxy); extra.add(m); }
+    shade(S);   /* the photos' stand-ins, not in the scene yet */
+    R.setRenderTarget(POST.on ? POST.rt : null); const screen = R.compileAsync(S, CAM); R.setRenderTarget(null);
     let refl = null;
     if (MIR.rt) { S.remove(G.cabin, CAB.out); R.setRenderTarget(MIR.rt); refl = R.compileAsync(S, MIR.cam); R.setRenderTarget(null); S.add(G.cabin, CAB.out); }   // (nothing in the plane is reflected or baked)
     try { await Promise.all([screen, refl]); } catch (e) {}
@@ -3948,8 +4241,9 @@ const Museum = (() => {
       for (const key in G) if (G[key].visible) G[key].traverse(c => { if (!c.visible) { c.visible = true; shown.push(c); } if (c.frustumCulled) { c.frustumCulled = false; culled.push(c); } });
       for (const proxy of [false, true]) {
         for (const a of ARTS) a.quad.material = proxy ? a.proxy : PUNCH;
+        if (SHADOWS) { R.shadowMap.needsUpdate = true; for (const s of LIT.spots) if (s.castShadow && s.intensity > 0) s.shadow.needsUpdate = true; }
         if (MIR.on && place !== 'cabin') mirrorPass();
-        R.render(S, CAM);
+        draw(0);
       }
       for (const c of shown) c.visible = false;
       for (const c of culled) c.frustumCulled = true;
@@ -4683,7 +4977,7 @@ const Museum = (() => {
     const mDark = look(std({ color: 0x080d18, roughness: .9 }));
     const mMarble = MARBLE = look(std({ map: TX.marble, roughness: 1.8, envMapIntensity: 1 }), { ra: true });
     const mBar = look(std({ color: 0x2b2722, roughness: .6, metalness: .3 }));
-    const mGlass = basic({ map: texLay(), fog: false }); mGlass.color.setRGB(1.5, 1.44, 1.32);
+    const mGlass = basic({ map: texLay(), fog: false }); mGlass.color.setRGB(2.0, 1.92, 1.76);
     /* the square, the sky, the façade */
     MIR.floors.push(flat(g, mPave, -40, 0, 40, 46, 0, true));
     const sky = skyDome(320, 0x050a1c, 0x14254a, 0x2a2f44); g.add(sky);
@@ -4708,12 +5002,12 @@ const Museum = (() => {
     }
     for (const x of [-2.75, 2.75]) {   // lanterns
       box(g, mDark, x - .16, 2.75, .05, x + .16, 3.45, .4);
-      quad(g, basic({ color: 0xffd9a0 }), .22, .5, x, 3.1, .405);
+      { const lm = basic({ color: 0xffd9a0 }); lm.color.multiplyScalar(4.5); quad(g, lm, .22, .5, x, 3.1, .405); }
       glow(g, 0xffc070, 1.9, x, 3.1, .55, .85);
     }
     for (const x of [-9, 9]) {          // street lamps on the square
       mesh(new T.CylinderGeometry(.06, .09, 4.4, 10), mDark, x, 2.2, 10, g);
-      mesh(new T.SphereGeometry(.22, 16, 12), basic({ color: 0xffe2b0 }), x, 4.45, 10, g);
+      { const lm = basic({ color: 0xffe2b0 }); lm.color.multiplyScalar(5); mesh(new T.SphereGeometry(.22, 16, 12), lm, x, 4.45, 10, g); }
       glow(g, 0xffc27a, 3.2, x, 4.45, 10, .8);
     }
     buildDoors(g);
@@ -4802,7 +5096,7 @@ const Museum = (() => {
     const mJW = look(std({ color: 0xc9ced5, roughness: .5, emissive: 0x30353c })), mJF = look(std({ map: texPaint([52, 60, 80], .6, 256), roughness: .95, emissive: 0x0c0f16 }));
     flat(g, mJF, -1.05, jb0, 1.05, jb1, 0, true); flat(g, mJW, -1.05, jb0, 1.05, jb1, 2.4, false);
     bx(mJW, -1.2, 0, jb1, -1.05, 2.4, jb0); bx(mJW, 1.05, 0, jb1, 1.2, 2.4, jb0);
-    const mStrip = basic({ color: 0xffffff }); mStrip.color.setRGB(1.6, 1.62, 1.66);
+    const mStrip = basic({ color: 0xffffff }); mStrip.color.setRGB(3.2, 3.24, 3.3);
     for (let z = jb0 - .8; z > jb1 + .4; z -= 1.5) bx(mStrip, -.36, 2.37, z - .22, .36, 2.395, z + .22);
     for (const s of [-1, 1]) { bx(mBar, s * 1.05 - s * .06, .92, jb1, s * 1.05 - s * .02, .96, jb0); bx(mJF, s * 1.05 - s * .012, 0, jb1, s * 1.05, .12, jb0); }
     const mFus = look(std({ color: 0xe9ecef, roughness: .4 }));
@@ -4812,6 +5106,7 @@ const Museum = (() => {
     decorLux(g);
     batchEnd();
     const lays = LAYS.splice(0).map((L, i) => Object.assign(L, { k: i ? 2.35 : 2.7 }));
+    SHAFTS.lux = lays.map((L, i) => ({ x0: L.x - L.w / 2, x1: L.x + L.w / 2, z0: L.z - L.d / 2, z1: L.z + L.d / 2, top: L.y, sx: .2, sz: -.12, bar: i ? L.d / 7 : L.w / 8, k: i ? .75 : .32 }));
     /* frames and their light */
     const a1 = artwork('stop1', 1, { place: 'lux', n: { x: 1, z: 0 }, cx: -5.6, cz: -19.3, ceil: 5.4, roof: 5.6, label: cartel('First contact', 'Luxembourg, 2022'), look: { frame: FRAME_GILT, frameW: .075, lamp: 'brass' } });
     const a2 = artwork('stop2', 2, { place: 'lux', n: { x: -1, z: 0 }, cx: 5.6, cz: -31.3, ceil: 5.4, roof: 5.6, label: cartel('Two diplomas', 'Thionville, 2025'), look: { frame: FRAME_GILT, frameW: .075, lamp: 'brass' } });
@@ -5017,7 +5312,7 @@ const Museum = (() => {
     addB(mPanel, vault);
     const mCove = basic({ color: 0xffffff, fog: false }); CAB.cove = mCove;
     for (const s of [-1, 1]) bx(mCove, s * 1.36, 2.215, -21.9, s * 1.32, 2.235, 1.1);
-    const mPath = basic({ color: 0xffffff, fog: false }); mPath.color.setRGB(.75, .62, .48);
+    const mPath = basic({ color: 0xffffff, fog: false }); mPath.color.setRGB(2.2, 1.8, 1.3);
     for (const s of [-1, 1]) for (let z = -.2; z > -21.6; z -= .4) bx(mPath, s * .352, .003, z - .06, s * .366, .009, z + .06);   // the floor path lights
     bx(mPanel, -1.9, 0, 1.2, 1.9, 2.4, 1.35); bx(mPanel, -1.9, 0, -22.15, 1.9, 2.4, -22);    // bulkheads
     batchEnd();
@@ -5152,9 +5447,9 @@ const Museum = (() => {
     LIGHTING.cabin = o => {
       const f = CAB.f, air = f > 0 && f < 1, cruise = f > .3 && f < .72, dim = air ? (cruise ? .5 : .2) : 1;
       if (!air) mood.copy(MOOD.ground); else mood.copy(cruise ? MOOD.cruise : MOOD.dim).lerp(MOOD.ground, f < .06 ? 1 - f / .06 : f > .96 ? (f - .96) / .04 : 0);
-      if (CAB.cove) CAB.cove.color.copy(mood).multiplyScalar(air ? 1.7 : 1.35);
+      if (CAB.cove) CAB.cove.color.copy(mood).multiplyScalar(air ? 3.4 : 2.2);
       LIT.hemi.intensity = .16 * dim + .04; LIT.hemi.color.set(0xdfe6f2); LIT.hemi.groundColor.set(0x2a2622);
-      if (ENV.cabin) S.environmentIntensity = ENVK.cabin * (.22 + .78 * dim);   // the cabin lights dim for the night
+      if (ENV.cabin) S.environmentIntensity = ENVK.cabin * (.1 + .9 * dim * dim);   // the cabin lights dim for the night
       LIT.warm.position.set(X, 1.9, o.z - 1.0); LIT.warm.intensity = 5 * dim + .5; LIT.warm.distance = 7; LIT.warm.color.set(0xffe2c0);
       LIT.moon.intensity = .3;
       rects([{ x: X - 1.3, y: 2.2, z: -10.4, w: .3, d: 22, k: air ? 7 : 9, col: mood.getHex(), up: true }, { x: X + 1.3, y: 2.2, z: -10.4, w: .3, d: 22, k: air ? 7 : 9, col: mood.getHex(), up: true }, { x: X, y: 2.34, z: o.z - 1.5, w: .7, d: 7, k: 2.4 * dim, col: 0xfff1e0 }], 1);
@@ -5285,15 +5580,15 @@ const Museum = (() => {
     const mWhite = look(std({ color: 0xd6d3cc, roughness: .82, envMapIntensity: .7 }));
     const mCeil = look(std({ map: TX.concrete, normalMap: TX.concreteN, color: 0xa3a19b, roughness: 1.05, envMapIntensity: .7 }), { ra: true });
     const mDark = look(std({ color: 0x0e1014, roughness: .45, metalness: .5 }));
-    const mSlot = basic({ color: 0xffffff, fog: false }); mSlot.color.setRGB(1.7, 1.66, 1.56);
+    const mSlot = basic({ color: 0xffffff, fog: false }); mSlot.color.setRGB(2.9, 2.82, 2.65);
     const glass = look(std({ color: 0xa9c2e2, roughness: .04, metalness: 0, transparent: true, opacity: .1, depthWrite: false, envMapIntensity: .6 }));
     CITYBEAM = new T.ShaderMaterial(Object.assign({
-      uniforms: { uC: { value: new T.Color(.85, .92, 1) }, uK: { value: .42 } },
+      uniforms: { uC: { value: new T.Color(.85, .92, 1) }, uK: { value: .15 } },
       vertexShader: 'varying float vY, vE; void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vE = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform vec3 uC; uniform float uK; varying float vY, vE; void main(){ float a = uK * pow(vE, 1.3) * pow(vY, 1.6); gl_FragColor = vec4(uC * a, 1.0); }',
+      fragmentShader: 'uniform vec3 uC; uniform float uK; varying float vY, vE; void main(){ float a = uK * pow(max(vE, 0.0), 1.3) * pow(clamp(vY, 0.0, 1.0), 1.6); gl_FragColor = vec4(uC * a, 1.0); }',
       transparent: true, depthWrite: false, side: T.DoubleSide, fog: false
     }, ADD1));
-    const far = basic({ map: texSkyFar(), fog: false }), city = basic({ map: texSkyCity(), fog: false, transparent: true, depthWrite: false });
+    const far = basic({ map: texSkyFar(), fog: false }), city = basic({ map: texSkyCity(), fog: false, transparent: true, depthWrite: false }); far.color.setScalar(1.12); city.color.setScalar(2.3);
     const H0 = 6.2, RH = 5.2;
     /* a ceiling of deep concrete beams, a lit slot running down the middle, and black rails for the spots */
     const beams = (x0, x1, za, zb, h, step = 1.35, d = .5, w = .24) => { const z0 = Math.max(za, zb), z1 = Math.min(za, zb), n = Math.round((z0 - z1) / step); for (let i = 1; i < n; i++) { const z = lerp(z0, z1, i / n); bx(mCeil, x0, h - d, z - w / 2, x1, h, z + w / 2); } };
@@ -5414,7 +5709,7 @@ const Museum = (() => {
       const lit = ML.map(L => [L, Math.abs(L.z - o.z)]).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([L, d]) => Object.assign({}, L, { k: L.k * (1 - smooth(clamp((d - 6) / 10))) }));
       rects(lit, 1, 0xfff4e6);
       const near = arts.filter(a => a && Math.abs(a.k - P) < 1.6);
-      near.slice(0, 3).forEach((a, i) => spotOn(LIT.spots[i], a, 28));
+      near.slice(0, 3).forEach((a, i) => spotOn(LIT.spots[i], a, 24));
       if (P > 7.3) { aim(LIT.spots[2], { x: X, y: 7.2, z: -57 }, { x: X, y: 0, z: -61.6 }, 3.6, 6); }
     };
     return arts;
@@ -5857,7 +6152,7 @@ const Museum = (() => {
       q.globalAlpha = 1; q.shadowBlur = 0;
     };
     tube('Bonjour,', 70, 190, 190, '#ff3d9a', '#ffd6ea'); tube('Hi!', 610, 345, 170, '#3fd9ff', '#e3fbff');
-    const nm = basic(Object.assign({ map: toTex(neon), transparent: true, depthWrite: false, fog: false }, ADD)); nm.color.setRGB(1.4, 1.4, 1.4);
+    const nm = basic(Object.assign({ map: toTex(neon), transparent: true, depthWrite: false, fog: false }, ADD)); nm.color.setRGB(3.2, 3.2, 3.2);
     quad(g, nm, 3.8, 1.48, -4.1, 3.05, -8.97, 0);
     const pool = basic(Object.assign({ map: TX.glow, color: 0xff4fa3, transparent: true, opacity: .2, depthWrite: false, fog: false }, ADD));
     quad(g, pool, 6.4, 3.6, -4.1, 2.9, -8.96, 0).layers.set(1);
@@ -6180,7 +6475,7 @@ const Museum = (() => {
     cart.push(tint(boxGeo(.48, .2, .66).translate(0, .25, .02), 0x7a1f24), tint(boxGeo(.42, .18, .56).translate(0, .44, -.02), 0x2f4a7a), tint(capsule(V3(-.16, .6, 0), V3(.16, .6, 0), .1, .1, 10), 0x4b5232));
     addB(DEC.vc, place(mergeGeos(cart), 1.95, 0, -6.9, -.35)); blob(null, 1.95, -6.9, 1.0, 1.2, .004, -.35);
     /* the four rooms */
-    const vinyl = look(std({ map: texVinyl(), transparent: true, depthWrite: false, roughness: .62 })), exitM = basic({ map: texExit() }); exitM.color.setRGB(1.3, 1.3, 1.3);
+    const vinyl = look(std({ map: texVinyl(), transparent: true, depthWrite: false, roughness: .62 })), exitM = basic({ map: texExit() }); exitM.color.setRGB(2.6, 2.6, 2.6);
     const labels = basic({ map: texLabels() }), mBoard = look(std({ map: texChess(), roughness: .35 }));
     ROOMS_MTL.forEach(([z0, z1], i) => {
       const side = i % 2 ? 1 : -1, os = -side, mid = (z0 + z1) / 2, artZ = [-14.8, -25.8, -36.8, -47.8][i];
@@ -6287,7 +6582,7 @@ const Museum = (() => {
   function resize() {
     if (!R) return;
     VW = Math.max(1, stage.clientWidth || innerWidth); VH = Math.max(1, stage.clientHeight || innerHeight);
-    R.setSize(VW, VH, false);
+    R.setSize(VW, VH, false); postSize();
     if (MIR.rt) { const pr = R.getPixelRatio() * .5; MIR.rt.setSize(Math.max(2, Math.round(VW * pr)), Math.max(2, Math.round(VH * pr))); }
     const asp = VW / VH; FOV = asp >= 1.15 ? 50 : lerp(68, 50, clamp((asp - .5) / .65));
     if (GLOWPTS) GLOWPTS.uniforms.uScale.value = VH * R.getPixelRatio() / (2 * Math.tan(FOV * D2R / 2));
@@ -6310,6 +6605,48 @@ const Museum = (() => {
     for (const a of ARTS) if (a.fixed) a.box = layoutBox(a.photo);
   }
 
+  /* ---------- dust: specks drifting in the air, that catch the light where the shafts fall ----------
+     One cloud of points around the camera (each speck wraps around it, so the cloud never ends), drawn in one call;
+     each speck shines when it is inside a shaft of light, and only faintly elsewhere. */
+  let DUST = null;
+  function buildDust() {
+    const n = LOW ? 500 : 1300, pos = new Float32Array(n * 3), seed = new Float32Array(n), r = mulberry32(77);
+    for (let i = 0; i < n; i++) { pos[i * 3] = (r() - .5) * 14; pos[i * 3 + 1] = .15 + r() * 6.4; pos[i * 3 + 2] = (r() - .5) * 14; seed[i] = r(); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('aSeed', new T.BufferAttribute(seed, 1));
+    const U0 = POST.ao ? POST.M.out.uniforms : null;
+    const m = new T.ShaderMaterial(Object.assign({
+      uniforms: { uCam: { value: new T.Vector3() }, uT: { value: 0 }, uScale: { value: 600 }, uK: { value: 1 }, uC: { value: new T.Color(1, .9, .76) },
+        uShA: U0 ? U0.uShA : { value: [0, 1, 2].map(() => new T.Vector4()) }, uShB: U0 ? U0.uShB : { value: [0, 1, 2].map(() => new T.Vector4(1, 0, 0, 1)) }, uShN: U0 ? U0.uShN : { value: 0 } },
+      vertexShader: [
+        'attribute float aSeed; uniform vec3 uCam; uniform float uT, uScale, uK; uniform vec4 uShA[3], uShB[3]; uniform float uShN; varying float vA;',
+        'void main() {',
+        '  float s = aSeed * 6.2831853;',
+        '  vec3 p = position + vec3(sin(uT * .11 + s * 3.) * .45, sin(uT * .07 + s * 5.) * .25 - mod(uT * .012 + aSeed * 7., 7.) * .0, cos(uT * .09 + s * 4.) * .45);',
+        '  p.xz = uCam.xz + mod(p.xz - uCam.xz + 7., 14.) - 7.;',
+        '  float lit = 0.;',
+        '  for (int i = 0; i < 3; i++) {',
+        '    if (float(i) >= uShN) break;',
+        '    vec4 A = uShA[i], B = uShB[i]; float X = p.x + (p.y - B.x) * B.y, Z = p.z + (p.y - B.x) * B.z;',
+        '    lit = max(lit, smoothstep(A.x, A.x + .6, X) * smoothstep(A.y, A.y - .6, X) * smoothstep(A.z, A.z + .6, Z) * smoothstep(A.w, A.w - .6, Z) * step(p.y, B.x));',
+        '  }',
+        '  vec4 mv = modelViewMatrix * vec4(p, 1.); float z = -mv.z;',
+        '  float sz = (.0045 + .0055 * fract(aSeed * 13.7)) * uScale / max(z, .05), px = max(sz, 1.6);',
+        '  float tw = .6 + .4 * sin(uT * (1.3 + aSeed * 2.) + s * 7.);',
+        '  vA = uK * (.05 + lit * 1.4) * tw * (sz * sz) / (px * px) * smoothstep(.25, .9, z) * (1. - smoothstep(6., 9., z));',
+        '  gl_PointSize = min(px, 8.);',
+        '  gl_Position = projectionMatrix * mv;',
+        '}'].join('\n'),
+      fragmentShader: 'uniform vec3 uC; varying float vA; void main() { float d = length(gl_PointCoord - .5); gl_FragColor = vec4(uC * vA * smoothstep(.5, .1, d), 1.); }',
+      transparent: true, depthWrite: false, fog: false
+    }, ADD1));
+    DUST = new T.Points(g, m); DUST.frustumCulled = false; DUST.layers.set(1); DUST.renderOrder = 5; S.add(DUST);
+    ticks.push((dt, t) => {
+      const on = placeNow !== 'cabin' && !(placeNow === 'lux' && CAM.position.z > -.5); DUST.visible = on; if (!on) return;
+      const U = DUST.material.uniforms; U.uCam.value.copy(CAM.position); U.uT.value = t;
+      U.uScale.value = VH * R.getPixelRatio() / (2 * Math.tan(CAM.fov * D2R / 2)); U.uK.value = placeNow === 'mtl' ? .55 : 1;
+    });
+  }
+
   /* ---------- start: fetch three.js, paint, build, then take over the frames ---------- */
   function cleanup() {
     api.on = false;
@@ -6330,7 +6667,7 @@ const Museum = (() => {
       if (RAL && RAL.RectAreaLightUniformsLib) { RAL.RectAreaLightUniformsLib.init(); RECT = true; }
       LOW = TAP || (navigator.hardwareConcurrency || 8) <= 4 || Math.min(innerWidth, innerHeight) < 520;
       canvas = document.createElement('canvas'); canvas.className = 'museum'; canvas.setAttribute('aria-hidden', 'true');
-      R = new T.WebGLRenderer({ canvas, antialias: !LOW, alpha: true, powerPreference: 'high-performance', stencil: false });
+      R = new T.WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: 'high-performance', stencil: false });
       if (!R.getContext()) throw new Error('no WebGL');
       R.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW ? 1.5 : 2));
       R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.08;
@@ -6358,9 +6695,13 @@ const Museum = (() => {
       /* the resolution: the screen's, but no more than about 4 million pixels (a 4K or Retina screen draws a little softer), and
          a step lower to begin with on a graphics chip built into the processor (the steps adjust by themselves after that) */
       Q.pr = Math.min(window.devicePixelRatio || 1, LOW ? 1.5 : 2, Math.sqrt(4.2e6 / Math.max(1, innerWidth * innerHeight)));
-      try { const gl = R.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; api.gpu = name; if (/Intel|Radeon\(TM\) Graphics|Radeon Graphics|UHD|Iris|Mali|Adreno|PowerVR/i.test(name) && !/RTX|GTX|Radeon RX|Arc A/i.test(name)) Q.k = .85; } catch (e) {}
+      try { const gl = R.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), name = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; api.gpu = name; if (/Intel|Radeon\(TM\) Graphics|Radeon Graphics|UHD|Iris|Mali|Adreno|PowerVR/i.test(name) && !/RTX|GTX|Radeon RX|Arc A/i.test(name)) { Q.k = .85; IGPU = true; } } catch (e) {}
+      if (/[?&]hq\b/.test(location.search)) { IGPU = false; Q.k = 1; }   // (?hq: everything on, whatever the chip)
       R.setPixelRatio(Q.pr * Q.k);
+      /* real shadows on a graphics card of its own (on a chip in the processor they would cost a third of the frame) */
+      SHADOWS = !LOW && !IGPU; R.shadowMap.enabled = SHADOWS; R.shadowMap.type = T.PCFShadowMap; R.shadowMap.autoUpdate = false;
       rig();   // (the lights first: the shaders compiled early are made for them)
+      if (postInit()) postCompile();   // (the high-range picture first: every shader is compiled for it)
       BLANK = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); BLANK.colorSpace = T.SRGBColorSpace; BLANK.needsUpdate = true;
       const hf = T.DataUtils.toHalfFloat; FLATN = new T.DataTexture(new Uint16Array([hf(.5), hf(.5), hf(1), hf(1)]), 1, 1, T.RGBAFormat, T.HalfFloatType); FLATN.needsUpdate = true;   // (a relief that is exactly flat)
       await genAll(mark); await pause();
@@ -6368,23 +6709,23 @@ const Museum = (() => {
       SHADOW = basic({ map: TX.shadow, transparent: true, opacity: .5, depthWrite: false, fog: false });
       BLOB = basic({ map: TX.blob, transparent: true, opacity: .62, depthWrite: false, fog: false });
       FRAME_BLACK = look(std({ color: 0x0d0f13, roughness: .42, metalness: .25 })); FRAME_BLACK.userData = { profile: 'flat', fw: .035 };
-      MAT_WHITE = look(std({ color: 0xf3f0e8, roughness: .9 }));
+      MAT_WHITE = look(std({ color: 0xe6e2d8, roughness: .9 }));
       FRAME_GILT = look(std({ color: 0xc49a52, metalness: 1, roughness: .3 })); FRAME_GILT.userData = { profile: 'gilt', fw: .075 };
       LAMP_BLACK = look(std({ color: 0x111215, roughness: .35, metalness: .6 })); LAMP_BRASS = look(std({ color: 0xb9914f, roughness: .3, metalness: 1 }));
       BRASS = look(std({ color: 0xb98a46, metalness: 1, roughness: .26 }));
-      LAMP_LENS = basic({ color: 0xffffff, fog: false }); LAMP_LENS.color.setRGB(2.2, 2.0, 1.7);
+      LAMP_LENS = basic({ color: 0xffffff, fog: false }); LAMP_LENS.color.setRGB(7, 6.3, 5.3);
       decMats();
       BEAM = new T.ShaderMaterial(Object.assign({
         uniforms: { uC: { value: new T.Color(1, .86, .66) }, uK: { value: .06 } },
         vertexShader: 'varying float vY, vE; void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vE = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
-        fragmentShader: 'uniform vec3 uC; uniform float uK; varying float vY, vE; void main(){ float a = uK * pow(vE, 1.8) * pow(vY, 1.3) * smoothstep(0.0, .4, vY); gl_FragColor = vec4(uC * a, 1.0); }',
+        fragmentShader: 'uniform vec3 uC; uniform float uK; varying float vY, vE; void main(){ float a = uK * pow(max(vE, 0.0), 1.8) * pow(clamp(vY, 0.0, 1.0), 1.3) * smoothstep(0.0, .4, vY); gl_FragColor = vec4(uC * a, 1.0); }',
         transparent: true, depthWrite: false, side: T.DoubleSide, fog: false
       }, ADD1));
       CAM.layers.enable(1);   /* (layer 1: what the floor's reflection leaves out) */
       buildLux(); precompile(['plain', 'mirror', 'vc'], true); precompilePlace(G.lux, true); mark('lux'); await pause();
       buildCabin(); precompile(['inst']); precompilePlace(G.cabin); precompilePlace(CAB.out); mark('cabin'); await pause();
       buildMtl(); precompile(['skin'], true); precompilePlace(G.mtl, true); mark('mtl'); await pause();
-      buildPeople(); mark('people');
+      buildPeople(); buildDust(); mark('people');
       G.out = CAB.out;
       KEYS.sort((a, b) => a.P - b.P);
       canvas.style.visibility = 'hidden';   /* (until everything has been drawn once) */
@@ -6420,8 +6761,8 @@ const Museum = (() => {
   api.doors = mode => { if (api.on) resetDoors(mode); };
   api.blast = (x, y, pw) => { if (api.on) blastDoors(x, y, pw); };
   api.doorGap = () => (CAM ? CAM.position.z - DOOR.z : 9);
-  api.debug = () => ({ P, place: placeNow, cam: CAM && CAM.position.toArray().map(v => +v.toFixed(2)), calls: R && R.info.render.calls, tris: R && R.info.render.triangles, arts: ARTS.map(a => a.id + ':' + a.shown), quality: Q.k, programs: R && R.info.programs.length, people: PEOPLE.length, gpu: api.gpu });
-  api.inner = () => ({ R, S, CAM, Q, PEOPLE, setQuality, MIR, TX });
+  api.debug = () => ({ P, place: placeNow, cam: CAM && CAM.position.toArray().map(v => +v.toFixed(2)), calls: R && R.info.render.calls, tris: R && R.info.render.triangles, arts: ARTS.map(a => a.id + ':' + a.shown), quality: Q.k, programs: R && R.info.programs.length, people: PEOPLE.length, gpu: api.gpu, post: POST.on, ao: POST.aoOn });
+  api.inner = () => ({ R, S, CAM, Q, PEOPLE, setQuality, MIR, TX, POST, GRADES, postGrade, draw });
   return api;
 })();
 
